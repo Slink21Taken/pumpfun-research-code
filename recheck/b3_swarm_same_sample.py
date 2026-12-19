@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""b3_swarm_same_sample.py -- item ih with and without the boost vaults on the SAME 300 pools per block (the logged sample), because b2 'h' draws another sample once the trader counts change by one."""
+import sys; sys.path.insert(0, "./swap_run"); from i_lib import *; import scipy.sparse as sp; from scipy.sparse.csgraph import connected_components
+P = L.Log(f"{L.PROJ}/out/recheck/b3_swarm_same_sample.txt"); c = con(); g = np.random.default_rng(20261212); c.execute(f"CREATE TABLE v AS SELECT pid, wid FROM '{L.PROJ}/out/newideas/base/boost.parquet'")
+for b in B:
+    a, z = L.WIN[b]; e = (pd.Timestamp(z) + pd.Timedelta(hours=48)).strftime(L.F); p = c.execute(f"SELECT pid, trig, epoch_ms(gt) g FROM {POOLS} WHERE gt BETWEEN TIMESTAMPTZ '{a}' AND TIMESTAMPTZ '{z}' AND gsol BETWEEN 50e9 AND 120e9 AND quote_mint = '{WS}' AND gt <= TIMESTAMPTZ '2026-10-06 03:30:00+00'").df().sort_values("pid"); c.execute("SELECT 1").fetchall(); c.register("pp", p)
+    big = c.execute(f"SELECT r.pid, count(DISTINCT wid) n FROM read_parquet({rows(a, e)!r}) r JOIN pp USING (pid) WHERE r.t <= pp.g + 172800000 GROUP BY 1 HAVING count(DISTINCT wid) >= 500").df().sort_values("pid"); s = big.iloc[np.sort(g.permutation(len(big))[:300])]; c.register("ss", s[["pid"]]); d = c.execute(f"SELECT DISTINCT r.pid, r.wid, v.wid IS NOT NULL bo FROM read_parquet({rows(a, e)!r}) r JOIN pp USING (pid) LEFT JOIN v ON v.pid = r.pid AND v.wid = r.wid WHERE r.pid IN (SELECT pid FROM ss) AND r.t <= pp.g + 172800000").df(); c.unregister("pp"); c.unregister("ss"); o = []
+    for q in (d, d[~d.bo]):
+        pi, _ = pd.factorize(q.pid); ti, _ = pd.factorize(q.wid); M = sp.csr_matrix((np.ones(len(q), np.float32), (ti, pi))); I = (M.T @ M).toarray(); n = np.diag(I); J = I / (n[:, None] + n[None] - I); _, cc = connected_components(sp.csr_matrix((J >= .5) & ~np.eye(len(J), dtype=bool))); sz = np.bincount(cc); o.append((sz[cc] >= 5).mean())
+    P(f"{b}: share in groups with vaults {o[0]:.3f}, without {o[1]:.3f}")

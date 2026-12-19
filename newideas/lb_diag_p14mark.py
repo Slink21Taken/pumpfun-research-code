@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""lb_diag_p14mark.py -- post hoc (found during the leaderboard run): 24-h marks of separate holders add up to more than the curve / pool can pay out.  How much does that move P14 (per-position marks, rl_) and P7 (one mark per group, lab_)?  Confirmation blocks B08-B12."""
+from nlib import *
+P = Log("lb_diag_p14mark"); c = con("2500MB", 3); o, o7 = [], []
+PAY = lambda b: f"""SELECT l.mid, CASE WHEN l.gt IS NOT NULL THEN greatest(sqrt(la.gsol::DOUBLE * la.gtok * s.pp24) - CASE WHEN NOT la.may AND la.gsol BETWEEN 84e9 AND 86e9 THEN 17.5845e9 ELSE 0 END, 0) ELSE greatest(s.vs - 30e9, 0) END / 1e9 pay FROM '{BASE}/lab_{b}.parquet' l JOIN '{BASE}/la.parquet' la USING (mid) JOIN '{BASE}/st_{b}.parquet' s USING (mid)"""
+for b in CONF:
+    c.execute(f"CREATE OR REPLACE TABLE f AS WITH m AS (SELECT mid, sum(mk) / 1e9 mk FROM '{BASE}/po_{b}.parquet' GROUP BY 1) SELECT mid, CASE WHEN m.mk > 0 THEN least(1, coalesce(pay.pay, 0) / m.mk) ELSE 1 END f FROM m LEFT JOIN ({PAY(b)}) pay USING (mid)")
+    o.append(c.execute(f"""SELECT role, count(*) pos, sum(cash + mk) / sum(buy) pooled_logged, sum(cash + mk * f.f) / sum(buy) pooled_scaled, sum(cash) / sum(buy) pooled_cash_only, sum(cash + mk) FILTER (WHERE ns > 0) / sum(buy) FILTER (WHERE ns > 0) pooled_sold_only_logged, sum(cash + mk * f.f) FILTER (WHERE ns > 0) / sum(buy) FILTER (WHERE ns > 0) pooled_sold_only_scaled, sum(mk) / sum(buy) mark_share_of_stake
+        FROM '{BASE}/rl_{b}.parquet' JOIN f USING (mid) WHERE NOT xfer GROUP BY 1 ORDER BY 1""").df().assign(block=b))
+    o7.append(c.execute(f"""SELECT (gt IS NOT NULL) grad, count(*) launches, sum(pnl_o - cash_o) mark_o, sum(pnl_s - cash_s) mark_s, sum(pnl_l - cash_l) mark_l, sum(pnl_o - cash_o + pnl_s - cash_s + pnl_l - cash_l) marks_groups, sum(pay) payable, sum(pnl_o) outsiders_logged,
+        sum(cash_o + (pnl_o - cash_o) * least(1, pay / nullif(pnl_o - cash_o + pnl_s - cash_s + pnl_l - cash_l, 0))) outsiders_scaled, sum(pnl_l) launcher_side_logged, sum(cash_l + (pnl_l - cash_l) * least(1, pay / nullif(pnl_o - cash_o + pnl_s - cash_s + pnl_l - cash_l, 0))) launcher_side_scaled
+        FROM '{BASE}/lab_{b}.parquet' JOIN ({PAY(b)}) USING (mid) WHERE NOT may AND NOT zr AND n_curve > 0 AND msk = 0 AND full24 AND (gt IS NULL OR qsol) AND NOT coalesce(gt - ct <= 1000, false) GROUP BY 1 ORDER BY 1""").df().assign(block=b))
+Z = pd.concat(o); P("P14 pooled return by role (population N, NOT xfer), logged = cash + mark; scaled = marks cut per launch to what can be paid out; cash only = unsold tokens worth 0\n" + Z.round(4).to_string(index=False))
+P("\nmean over B08-B12\n" + Z.groupby("role")[["pooled_logged", "pooled_scaled", "pooled_cash_only", "pooled_sold_only_logged", "pooled_sold_only_scaled", "mark_share_of_stake"]].mean().round(4).to_string())
+Q = pd.concat(o7); Q["groups_marks_over_payable"] = Q.marks_groups / Q.payable; P("\nP7 group marks (one mark each for outsiders o, create slot s, launcher side l) against what can be paid out, population N without instant buyouts, SOL\n" + Q.round(1).to_string(index=False)); P.done()

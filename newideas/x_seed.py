@@ -1,0 +1,8 @@
+"""x_seed.py -- true starting reserves of the pools: price of the first swap after graduation (small swaps) against graduate.sol_amount / tokens and against (sol_amount - 17.5845) / tokens.  Discovery period only (graduations before 09-13)."""
+from nlib import *
+P=Log("x_seed"); c=con("4GB"); fs=sorted(glob.glob(f"{X}/rows/*.parquet")); c.execute(f"CREATE TABLE g AS SELECT l.pid,l.mid,l.gslot,\"gt\" g,l.may,gsol/1e9 gs,gtok/1e12 gk,(b.mid IS NOT NULL) bo, coalesce(\"gt\"-ct<=1000,false) inst FROM '{BASE}/la.parquet' l LEFT JOIN '{BASE}/boost.parquet' b USING(mid) WHERE l.pid IS NOT NULL AND qsol AND \"gt\"<{ms('2026-09-13')} AND l.pid%4=0")
+d=c.execute(f"WITH r AS (SELECT r.pid, r.qa/1e9 q, r.ta/1e12 t, r.buy, row_number() OVER (PARTITION BY r.pid ORDER BY r.slot, r.tx_index) k FROM read_parquet({fs!r}) r JOIN g USING(pid) WHERE r.slot<=g.gslot+200) SELECT g.*, q, t, buy FROM g JOIN r USING(pid) WHERE k=1 AND q BETWEEN .0005 AND .7").df()
+# a first swap of size q moves the price by its own impact: solve the SOL reserve from q and t: buys t = K*q'/(S+q') -> S = q'(K-t)/t with q' = q (quote leg without fees)
+d["S"]=np.where(d.buy, d.q*(d.gk-d.t)/d.t, d.q*(d.gk+d.t)/d.t)
+P("first swaps usable", len(d)); P(d.groupby(["may","bo"]).agg(n=("S","size"),graduate_sol=("gs","median"),reserve_med=("S","median"),p10=("S",lambda x:x.quantile(.1)),p90=("S",lambda x:x.quantile(.9)),tokens=("gk","median")).round(4).to_string())
+n=d[~d.may]; P("normal pools: first-swap reserve within 1% of 67.41:", (abs(n.S/67.405853768-1)<.01).mean().round(3), " within 1% of 84.99:", (abs(n.S/84.99-1)<.01).mean().round(3)); P(d[d.may].assign(r=lambda x:x.S/x.gs).r.describe().round(3).to_string()); P.done()

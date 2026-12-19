@@ -1,0 +1,57 @@
+RULES FOR THE TWO EXTRA ANALYSES OF research_plan.md SECTION 7b: THE PROFIT LEADERBOARD (LB) AND P5 (DO TRADERS HOLD ON TO LOSERS?)
+Written 2026-12-13 before any run of either study.  Nothing about the outcomes of these two questions has been read in blocks B08-B12.
+The P5 pilot (pilots/d_wallet.py, windows PW1 / PW2 = 09-08..09-11) is the only earlier look at P5.  P2 / P14 / P1 used B08-B12 for other questions (t-statistic ranking, roles, persistent wallets); a raw-PnL leaderboard was never read there.
+
+DATA (both studies)
+  Blocks as in newideas/nlib.py: discovery B01-B05, B07; confirmation B08-B12 (B06 masked).  Verdicts use the confirmation blocks only; discovery blocks are printed for reference.
+  Ledger: out/newideas/base/po_<b>.parquet (F1: fees on top, PumpSwap legs, executable 24-h mark mk, boost vault virtual SOL removed).  Position PnL = (prc + prp - cc - cp + mk) / 1e9 SOL; stake = (cc + cp) / 1e9.
+  Launches kept: lab_<b> with NOT zr (SOL curve), msk = 0 (no collector gap), full24, and not (graduated AND pool not SOL-quoted).  Mayhem and instant-buyout launches ARE kept in LB (a leaderboard sees them) and are dropped in P5 (population N of rl_, as P14).
+  Wallets dropped everywhere: the mayhem agent, the 42,319 boost-vault wallets (boost.parquet).
+  Transaction costs (priority, tips) exist only for B07-B12 and app fees nowhere: LB PnL is after platform and creator fees, before priority, tips and app fees (printed as a caveat; the txc sum is printed for B08-B12 where available).
+
+=====================================================================================================
+LB. THE PROFIT LEADERBOARD
+=====================================================================================================
+  Leaderboard = the 1,000 wallets with the highest summed PnL in one 5-day block (all kept launches created in that block, each followed 24 h).
+  Position categories, first match wins:
+    L  launcher side: wallet = the launcher (ln.lw) or the create row's creator (cwid), or it bought inside the creation transaction (itx)
+    X  received tokens: sold more than 1.001 x the tokens it bought (curve + pool) -- it sold tokens it was sent
+    S  create-slot buyer: bought in the creation slot (cs)
+    M  megabuy: a pool buy >= 300 SOL within 5 slots after graduation (mega)
+    O  other (ordinary trading)
+  Q1 (decomposition, descriptive): for the top 1,000: share of their summed PnL by category; wallets by the category that gives most of their positive PnL; wallets with > 50% of their PnL from L + X + S.
+     LB1 claim: L + X + S give more than half of the top 1,000's summed PnL.  CONFIRMED iff > 50% in >= 4 of 5 confirmation blocks.
+  Q2 (what is left):
+     clean PnL = PnL of category O only.  Clean leaderboard = top 1,000 of all wallets by clean PnL.
+     Luck null: within cells (day of entry x entry-age band [create slot, 1-2, 3-25, 26-200, 201-2000, > 2000 slots, pool-only entry] x stake band [< 0.1, 0.1-0.5, 0.5-2, 2-10, >= 10 SOL]) the O-position returns (PnL / stake, not capped) are permuted between positions; wallet null PnL = sum of stake x permuted return.  50 draws per block.
+     For a threshold T: N_real(T) = wallets with clean PnL >= T, N0(T) = mean over draws of null wallets with null PnL >= T.  T* = the smallest T (searched over the real clean-PnL values of the top 10,000) with N0(T) <= 0.10 x N_real(T)  (false-discovery share 10%).
+     Survivors = raw top-1,000 wallets with clean PnL >= T*.  Also printed: N0 at the real clean 1,000th, 100th and 10th place.
+     LB2 claim: fewer than half of a 5-day top-1,000 survive (survivors < 500).  CONFIRMED iff in >= 4 of 5 confirmation blocks.
+  Q3 (next period and followers), for consecutive valid blocks k -> k+1; confirmation pairs are B08->B09, B09->B10, B10->B11, B11->B12 (B07->B08 and earlier = discovery):
+     persistence: share of the top 1,000 active in k+1, share again in the top 1,000, their pooled return (PnL / stake) and share profitable in k+1, raw and clean; against controls = for every leader one non-top-5,000 wallet of block k drawn from the same cell of (decile of positions in k x decile of stake in k) (seed 0).
+     copying: for each leader position in k+1 that begins with a buy in a kept non-mayhem launch, the copier buys d slots after the leader's first buy (d = 1, 2, 5, 25) at the price standing then (px_, curve or pool), and sells d slots after the leader's first sale, or at the last price at 24 h after creation if the leader never sold; 1.25% fee each way, no own impact, no priority cost (= upper bound).  Return capped at +1,000%.  Mean per copy with a leader-cluster bootstrap 95% interval (500 draws).  Printed for all leaders, and separately for copies of positions where the leader is the launcher.
+     LB3 claim: copying the 5-day leaderboard loses money.  CONFIRMED iff the mean copy return at d = 1 has its upper 95% bound < 0 in >= 3 of 4 confirmation pairs.
+  Extra prints (no verdict): the same decomposition for one 25-day leaderboard over B08-B12; unsold positions (no sale on any venue) as a share of the top 1,000's PnL; results without unsold positions for Q1.
+
+=====================================================================================================
+P5. DO TRADERS HOLD ON TO LOSERS?
+=====================================================================================================
+  Population: positions of population N (rl_<b> rows with role not 'a creator' and not 'g pool only'; i.e. normal SOL non-instant unmasked launches, outsiders incl. snipers), wallets as above; megabuy wallets excluded by construction.
+  Snapshots: at token ages tau = 15, 30, 60, 120, 240, 480, 960, 1920, 3600 s after creation every position that (a) bought at least 5 s before tau and (b) has not sold anything (curve or pool) up to tau is a HOLDER.
+     paper return g = ln( price at tau x 0.9875 / average cost per token of its buys up to tau, fees included ); price = last px_ price at or before tau (curve, or pool after graduation).
+     loser: g < -0.10, winner: g > +0.10, even: otherwise.  outcome y = 1 iff the position's first sale falls in (tau, next tau] (3600 s -> 7200 s).
+  Benchmark (the trap: prices fall after most launches): cells token x tau compare holders of the same token at the same moment, so the price path is common; holders differ only in what they paid.
+  Specifications (linear probability, y in percentage points; regressors loser and winner dummies, even = base):
+     S1 raw:          no fixed effects (pilot-like)
+     S2 wallet:       wallet fixed effects
+     S3 PRIMARY:      wallet + (token x tau) fixed effects + holding-age bins (tau - first buy: < 15, 15-60, 60-240, 240-960, > 960 s) + stake bins (as LB)
+     estimand beta = coef(loser) - coef(winner) = extra chance of selling a loser rather than a winner.  > 0 = losers sold faster (reverse disposition); < 0 = classic disposition.
+     Standard errors two-way clustered by wallet and by token (Cameron-Gelbach-Miller), from the demeaned (Frisch-Waugh) regression.
+     If a block has more than 25 M holder rows, tokens are subsampled by hash(mid) to 25 M (printed).
+  P5 claim (one primary): in S3, beta > 0 with the 95% interval above 0 in >= 4 of 5 confirmation blocks -> 'REVERSE DISPOSITION CONFIRMED'; beta < 0 with the interval below 0 in >= 4 of 5 -> 'CLASSIC DISPOSITION CONFIRMED'; otherwise NOT SETTLED.
+  Checks (no verdict): placebo = loser / winner labels permuted within token x tau cells, beta must be within +-0.5 points; S3 by tau; S3 by wallet activity (>= 200 launches in the block = 'busy', the pilot's cut; NOT a human / bot split, which does not exist in this project); S3 with g threshold 0.05 and 0.25; the pilot window spec (own age 60 s, next 10 min) re-run on B08-B12 for comparison.
+
+GENERAL
+  Each job is logged in extended_validation.txt when it ends; results go into new_ideas_results.txt as new sections; report reports/2026-12-13_leaderboard_and_p5_final_report.md; research_done.txt addendum; build_reports.py --build.
+  Resource rules: one job at a time, nice 10, DuckDB 4-5 GB / 4 threads.
+  Deviations from these rules are listed as D-numbers after the run with their reason.

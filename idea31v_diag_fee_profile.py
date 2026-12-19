@@ -1,0 +1,31 @@
+# idea31v_diag_fee_profile.py -- S0 follow-up: (1) per-cfb-value profile of creation reserves (quote-asset check), (2) what are the two-value (n_cfb=2) mints, (3) when does the first-trade '0' bucket stop.
+import sys, duckdb, pandas as pd, numpy as np
+R = sys.argv[1]; con = duckdb.connect(); con.execute("set TimeZone='UTC'; set threads=4; set memory_limit='9GB'; set temp_directory='duckdb_tmp'")
+M = pd.read_parquet("out/idea31v/mint_fee.parquet"); con.register("M", M)
+pd.set_option("display.width", 250); pd.set_option("display.max_columns", 30)
+print("== (1) POST-onset normal mints by first-trade cfb value: creation reserves (v_sol0 in lamports; standard SOL curve = 30e9)")
+q = con.execute("""select cfb, count(*) n, round(median(v_sol0)/1e9,3) v_sol0_med_e9, round(quantile_cont(v_sol0,0.05)/1e9,3) p05, round(quantile_cont(v_sol0,0.95)/1e9,3) p95,
+    round(avg((v_sol0 between 29e9 and 31e9)::int),3) share_std_curve, round(median(v_tok0)/1e15,4) v_tok0_med_e15, round(avg(grad_time is not null::int),4) grad_share,
+    round(median(grad_sol)/1e9,2) grad_sol_med_e9, min(t_create) first_create from M where post and not mayhem and cfb is not null group by cfb order by n desc limit 25""").df()
+print(q.to_string(index=False))
+print("\n== standard-curve share by bucket (v_sol0 between 29e9 and 31e9), normal, post-onset")
+print(con.execute("select bucket, count(*) n, round(avg((v_sol0 between 29e9 and 31e9)::int),4) std_share from M where post and not mayhem and cfb is not null group by bucket order by n desc").df().to_string(index=False))
+print("\n== distinct v_sol0 values (top 12) among 1-29 / 31-100 buckets, post-onset normal")
+print(con.execute("select v_sol0, count(*) n from M where post and not mayhem and bucket in ('1-29','31-100') group by v_sol0 order by n desc limit 12").df().to_string(index=False))
+print("\n== (2) two-value mints: (first cfb -> other cfb) pairs, post-onset, all mayhem classes")
+tr = con.execute(f"""with p as (select mint from M where post and n_cfb=2)
+  select t.mint, t.block_time, t.creator_fee_basis_points cfb, t.slot, t.is_buy from read_parquet('{R}/*/trade/*.parquet') t join p using(mint)""").df()
+tr = tr.sort_values(["mint", "block_time", "slot"])
+g = tr.groupby("mint")
+first = g.cfb.first(); last = g.cfb.last(); nflip = g.cfb.apply(lambda s: int((s.values[1:] != s.values[:-1]).sum()))
+pairs = pd.DataFrame({"first": first, "last": last, "nflips": nflip}); print(pairs.groupby(["first", "last"]).size().sort_values(ascending=False).head(12).to_string())
+print("number of flips distribution:", pairs.nflips.value_counts().sort_index().head(8).to_dict())
+tr["k"] = tr.groupby("mint").cumcount() + 1
+fl = tr.merge(pairs[["first"]], left_on="mint", right_index=True); fl = fl[(fl.cfb != fl["first"])].groupby("mint").agg(k_flip=("k", "min"), t_flip=("block_time", "min"))
+print("trade index of the first change: ", fl.k_flip.describe(percentiles=[.5, .9, .99]).round(1).to_dict())
+mm = M.set_index("mint").loc[fl.index]; dt = (fl.t_flip - mm.t_create).dt.total_seconds()
+print("seconds from create to first change:", dt.describe(percentiles=[.5, .9, .99]).round(1).to_dict())
+print("share of two-value mints that are mayhem:", mm.mayhem.mean().round(3), "; bucket of first value:", mm.bucket.value_counts().to_dict())
+print("\n== (3) first-trade '0' bucket by hour around the 2026-09-12 17:00 onset of >100 bps (normal mints, created that hour)")
+h = M[(M.post) & (~M.mayhem) & M.cfb.notna() & (M.t_create >= '2026-09-12 12:00:00+00') & (M.t_create < '2026-09-12 22:00:00+00')].copy()
+h["hr"] = h.t_create.dt.tz_convert("UTC").dt.strftime("%H"); print(pd.crosstab(h.hr, h.bucket).to_string())

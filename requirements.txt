@@ -1,0 +1,17 @@
+# Python 3.12. Versions used for the published numbers.
+duckdb==2.0.0
+pandas==3.1.1
+numpy==2.5.4
+scipy==1.18.1
+statsmodels==0.15.0
+scikit-learn==1.10.0
+pyarrow==26.0.1
+matplotlib==3.11.2
+lightgbm==4.7.0
+huggingface_hub==2.7.0
+# lifelines 0.30.3 declares pandas<3, which conflicts with the pin above. Its other dependencies:
+autograd==1.9.1
+autograd-gamma==0.5.0
+formulaic==1.2.2
+# then, separately:  pip install --no-deps lifelines==0.30.3
+# only for pattern_scan/ (separate environment):  umap-learn==0.6.0

@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""h4_p6_day.py -- POST HOC: why is the slope on experience more negative with day effects?  Position number inside the wallet's own day against total experience; and the same after the last-result effect."""
+from nlib import *; import fe
+P = L.Log(f"{PROJ}/out/newideas4/h4_p6_day.txt"); c = con("2GB", 2); DAY = 86400000
+for nm, BB, A, Z in (("discovery", ["B03", "B04", "B05", "B07"], "2026-08-19", "2026-09-13"), ("confirmation", CONF, "2026-09-13", "2026-10-08 03:30:05")):
+    A, Z = ms(A), ms(Z); c.execute("CREATE OR REPLACE TABLE a AS " + " UNION ALL ".join(f"SELECT wid, t, t // {DAY} d, k, x FROM '{BASE}/le_{b}.parquet' WHERE f0 >= {A} AND t < {Z}" for b in BB))
+    c.execute("CREATE OR REPLACE TABLE mk AS " + f"SELECT wid, max(k) mk FROM ({' UNION ALL '.join(f'''SELECT wid, k FROM '{BASE}/kk_{b}.parquet' WHERE f0 >= {A} AND t < {Z}''' for b in BB)}) GROUP BY 1")
+    d = c.execute("SELECT a.*, row_number() OVER (PARTITION BY a.wid, d ORDER BY k) nd, count(*) OVER (PARTITION BY a.wid, d) td FROM a JOIN mk USING (wid) WHERE mk >= 105 AND k <= 100 ORDER BY wid, k").df(); lk, ln_ = np.log10(d.k.to_numpy(float)), np.log10(d.nd.to_numpy(float)); wd = pd.factorize(d.wid * 100000 + d.d)[0]
+    e, s, n = fe.ols(d.x, np.column_stack([lk, ln_]), [d.wid], d.wid); P(f"{nm}: {n:,} positions; wallet effects: experience {e[0]:+.4f} [{e[0] - 1.96 * s[0]:+.4f},{e[0] + 1.96 * s[0]:+.4f}], position number of the day {e[1]:+.4f} [{e[1] - 1.96 * s[1]:+.4f},{e[1] + 1.96 * s[1]:+.4f}] per tenfold")
+    e, s, n = fe.ols(d.x, ln_, [wd], d.wid); q = d[d.td >= 10].copy(); q["f"] = pd.cut(q.nd / q.td, [0, .2, .4, .6, .8, 1], labels=False); P(f"   inside one wallet-day: {e[0]:+.4f} [{e[0] - 1.96 * s[0]:+.4f},{e[0] + 1.96 * s[0]:+.4f}]; mean abnormal return by fifth of the day (days with >= 10 positions):", q.groupby("f").x.mean().round(4).tolist())
+    z = d.x.to_numpy()[np.lexsort((np.random.default_rng(0).random(len(d)), wd))]; o = np.lexsort((d.k, wd)); zz = np.empty(len(d)); zz[o] = z; e, s, n = fe.ols(zz, ln_, [wd], d.wid); P(f"   control, order shuffled inside the wallet-day: {e[0]:+.4f} [{e[0] - 1.96 * s[0]:+.4f},{e[0] + 1.96 * s[0]:+.4f}]")
+    # stopping after a loss makes the LAST positions of a day bad by construction: keep only positions far from the end (all wallets of the window, not only the first 100 positions)
+    for lim, mn in ((10, 20), (25, 45), (50, 80)):
+        q = c.execute(f"SELECT * FROM (SELECT wid, d, x, row_number() OVER w nd, count(*) OVER (PARTITION BY wid, d) td, lag(x) OVER w x1, lag(x, 2) OVER w x2 FROM a WINDOW w AS (PARTITION BY wid, d ORDER BY k)) WHERE td >= {mn} AND nd <= {lim} ORDER BY wid, d, nd").df(); w_ = pd.factorize(q.wid * 100000 + q.d)[0]; e, s, n = fe.ols(q.x, np.log10(q.nd.to_numpy(float)), [w_], q.wid); P(f"   positions 1-{lim} of days with >= {mn} positions (the end of the day is at least {mn - lim} positions away): {e[0]:+.4f} [{e[0] - 1.96 * s[0]:+.4f},{e[0] + 1.96 * s[0]:+.4f}] per tenfold; {len(np.unique(w_)):,} wallet-days; mean of positions 1-3 {q.x[q.nd <= 3].mean():+.4f}, of the last three {q.x[q.nd > lim - 3].mean():+.4f}")
+P("# FINISHED")

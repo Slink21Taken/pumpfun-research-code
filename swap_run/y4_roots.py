@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""y4_roots.py -- C21 / C25 redone with real bonding-curve addresses (in the swap table, pool = the MINT for dex 'pumpfun'; y3's W4 used it as the curve). Curve address: create row if present, else derived PDA."""
+import sys, glob, shutil; sys.path.insert(0, "./swap_run"); sys.path.insert(0, "./improvements_diag"); from i_lib import *; import imp_curve
+P = L.Log(f"{O}/y4_roots.txt"); c = con("4GB"); pd.set_option("display.width", 300); Q = lambda s: c.execute(s).df()
+CC = f"{X}/mint_curve_derived.parquet"; imp_curve.CURVE_CACHE = CC
+if not os.path.exists(CC): shutil.copy(f"{L.PROJ}/out/validation/mint_curve_pda_val15.parquet", CC)
+cf = sorted(glob.glob(f"{L.ROOT}/*/create/*.parquet"))
+c.execute(f"CREATE TABLE cr AS SELECT mint, any_value(bonding_curve) curve FROM read_parquet({cf!r}) GROUP BY 1"); c.execute(f"CREATE TABLE pm AS SELECT mint, sum(n) n FROM read_parquet('{X}/all/pf_mint/*.parquet') GROUP BY 1")
+need = [r[0] for r in c.execute("SELECT mint FROM pm ANTI JOIN cr USING (mint) WHERE mint LIKE '%pump'").fetchall()]; chk = [r[0] for r in c.execute("SELECT mint FROM cr ORDER BY hash(mint) LIMIT 2000").fetchall()]
+m = imp_curve.curve_map(need + chk, nproc=3); t = dict(c.execute("SELECT mint, curve FROM cr WHERE mint IN (SELECT mint FROM cr ORDER BY hash(mint) LIMIT 2000)").fetchall()); P(f"derived {len(need):,} curve addresses; check on 2,000 mints with a create row: {sum(m[k] == v for k, v in t.items())} equal")
+dv = pd.DataFrame([(k, m[k]) for k in need], columns=["mint", "curve"]); c.register("dv", dv); c.execute("CREATE TABLE cu AS SELECT curve, any_value(mint) mint FROM (SELECT mint, curve FROM cr UNION ALL SELECT mint, curve FROM dv) GROUP BY 1")
+c.execute(f"COPY (SELECT curve, mint FROM cu) TO '{X}/curve_addresses.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)"); c.execute(f"CREATE TABLE pk AS SELECT pool, arg_max(dex, n) dex FROM '{X}/pools_every_dex.parquet' WHERE dex <> 'pumpfun' GROUP BY 1")
+BLK = pd.Timedelta(hours=19.65); W = [("SEP-T", L.ts("2026-09-07 16:30:00"))] + [(f"AUG-{k + 1}", L.ts("2026-08-16") + k * BLK) for k in range(6)]; OT = sorted(glob.glob(f"{L.ROOT}/*/other/*.parquet")); R = []
+for nme, t0 in W:
+    t1 = min(t0 + BLK, L.ts("2026-09-08 12:09:00")) if nme == "SEP-T" else t0 + BLK; tf = L.files("trade", t0, t1 + pd.Timedelta(minutes=10))
+    c.execute(f"CREATE OR REPLACE TABLE tr AS SELECT DISTINCT ON (payload_hash) from_wallet f, to_wallet t, token_address m, block_time bt FROM read_parquet({OT!r}) WHERE block_time BETWEEN TIMESTAMPTZ '{t0}' AND TIMESTAMPTZ '{t1}' AND from_wallet <> to_wallet")
+    c.execute("CREATE OR REPLACE TABLE hub AS SELECT w FROM (SELECT f w, t cp FROM tr UNION ALL SELECT t, f FROM tr) GROUP BY w HAVING count(DISTINCT cp) >= 100"); c.execute("CREATE OR REPLACE TABLE t2 AS SELECT * FROM tr WHERE f NOT IN (SELECT w FROM hub) AND t NOT IN (SELECT w FROM hub)")
+    c.execute(f"CREATE OR REPLACE TABLE bu AS SELECT trade_user w, mint, block_time bt FROM read_parquet({tf!r}) WHERE ix_name LIKE 'buy%' AND block_time BETWEEN TIMESTAMPTZ '{t0}' AND TIMESTAMPTZ '{t1 + pd.Timedelta(minutes=10)}'")
+    c.execute("CREATE OR REPLACE TABLE p20 AS SELECT e.f root, e.t w, min_by(b.mint, epoch(b.bt) - epoch(e.bt)) mint FROM t2 e JOIN bu b ON b.w = e.t AND epoch(b.bt) - epoch(e.bt) BETWEEN 0 AND 600 GROUP BY 1, 2")
+    R.append(Q(f"SELECT '{nme}' w, count(*) n, avg(coalesce(cu.mint = p20.mint, false)::INT) own_curve, avg(coalesce(cu.mint <> p20.mint, false)::INT) other_curve, avg(coalesce(dex = 'pumpswap', false)::INT) pumpswap_pool, avg(coalesce(dex <> 'pumpswap', false)::INT) other_dex_pool, avg((dex IS NULL AND cu.mint IS NULL)::INT) unknown FROM p20 LEFT JOIN pk ON pk.pool = root LEFT JOIN cu ON cu.curve = root"))
+R = pd.concat(R); P("GATE own_curve vs val15: SEP-T 0.088, AUG median 0.155 -> here", round(R.own_curve.iloc[0], 3), round(R.own_curve.iloc[1:].median(), 3)); P("C21 funding roots of #20 (share of rows):\n" + R.round(3).to_string(index=False))
+P("C25 logged roots / targets:\n" + Q("SELECT left(curve, 8) a, cu.mint, pm.n swaps, (g.mint IS NOT NULL) graduated FROM cu LEFT JOIN pm USING (mint) LEFT JOIN " + POOLS + " g USING (mint) WHERE " + " OR ".join(f"curve LIKE '{x}%'" for x in ["G2JSnKec", "J6xPTicm", "HDcWj8et", "ALvPLZiz", "AcS2Yz2q", "GdkUHv1A", "Cdtv57WV", "Aq2X97mN", "5gZs23vT", "8sa1EfP3", "Azf8P65n", "En7cNJ5m", "CLtipesN", "8otXSfow", "GHqx9Prm", "F1uZRJ7t", "9d5WeLFX"])).to_string(index=False)); P("FINISHED")

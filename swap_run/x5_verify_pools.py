@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""x5_verify_pools.py -- strictest check of the compact extract: for every megabuy pool of every window, row count, SOL in and SOL out over 48 h from the extract vs the values computed from the raw files in SW2 (sw2_pools_<W>.parquet)."""
+import sys; sys.path.insert(0, "./swap_run"); from i_lib import *; P = L.Log(f"{O}/x5_verify_pools.txt"); c = con("2500MB"); bad = tot = 0; c.execute(f"CREATE TABLE od AS SELECT * FROM '{X}/oddrows.parquet'")
+for b in ["SEP"] + B:
+    k = pd.read_parquet(f"{L.OUT}/sw2_pools_{b}.parquet"); a, z = L.WIN[b]; e = (pd.Timestamp(z) + pd.Timedelta(hours=48)).strftime(L.F); c.execute("SELECT 1").fetchall(); c.register("kk", k[["mint"]])
+    x = c.execute(f"SELECT p.mint, any_value(p.pid) pid, count(*) n2, sum(CASE WHEN buy THEN qa ELSE 0 END) / 1e9 i2, sum(CASE WHEN buy THEN 0 ELSE qa END) / 1e9 o2 FROM read_parquet({rows(a, e)!r}) r JOIN {POOLS} p USING (pid) JOIN kk USING (mint) WHERE r.t * 1000 <= epoch_us(p.gt) + 172800000000 GROUP BY 1").df(); c.unregister("kk"); m = k.merge(x, on="mint", how="outer"); d = m[(m.n != m.n2) | ((m.i2 - m.s_in).abs() > 1e-3) | ((m.o2 - m.s_out).abs() > 1e-3)]; on = set(c.execute("SELECT DISTINCT pid FROM od").df().pid); tot += len(m); bad += len(d); P(f"{b}: pools {len(m)}, rows {int(m.n.sum()):,}; pools that differ {len(d)} (of them with odd rows {int(d.pid.isin(on).sum())}); pools with zero SOL in {int((m.s_in == 0).sum())}; largest SOL difference {max((m.i2 - m.s_in).abs().max(), (m.o2 - m.s_out).abs().max()):.4f}")
+P(f"TOTAL {tot} pools, {bad} differ")

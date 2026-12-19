@@ -1,0 +1,58 @@
+======================================================================================================================================
+PART IV OF reports/new_ideas.md -- #2 TRADING APPS, P12 CROWDED MINUTES AND COPIED NAMES, P6 LEARNING OR LEAVING  (run 2026-12-12, user request: 'do the new ideas from PART 4 ... rigorously')
+======================================================================================================================================
+13. DATA, TABLES AND CHANGES OF PLAN (written after the discovery runs, before any confirmation run)
+----------------------------------------------------------------------------------------------------
+  Discovery: P12 = B01-B05, B07;  P6 = wallets first seen 08-19 .. 09-12 (10 days of burn-in), positions before 09-13;  #2 = B07 only (transaction data starts 09-08).   Confirmation: P12 and #2 = B08-B12, each block judged on its own;  P6 = wallets first seen on or after 09-13 (one sample).
+    Other studies have used 09-13 -> 10-08 for other questions; the outcomes of these three questions were not read there.  Counts (numbers of launches, trades per app, copies per class) of those blocks were seen.
+  Population N as before: normal (non-mayhem) launches, SOL quote, not an instant buyout, no data gap in the first hour, full 24 h.  Launcher = ln.parquet.  Boost vaults are not buyers on the curve and are out of every outsider count.
+  Code: newideas/ b11_cli, n4_names, i4_base, s4_i2 (#2); c1_panel, s4_p12 (P12); e1_learn, s4_p6 (P6); fe.py (fixed effects, tested against statsmodels: t4_fe PASS).   Outputs: out/newideas4/ .
+
+  #2  CHANGE 1 -- THE APP LABEL WAS WRONG AND WAS REBUILT.  The label of the feasibility count (column cli) took the alphabetically first extra program of a transaction.  Example: 89% of its trades '675kPX9M' (Raydium) are Pump App trades that pass through Raydium.
+        New label = the program that CALLS pump.fun (first_parent_program_discriminant); for trades that call pump.fun directly, a named side program if there is one.  99.9% of trades matched (B09 97.6%).
+      NAMES, checked on chain with 800 transactions (n4_names.txt; 40 per label) against the fee wallets and program ids in DefiLlama's public fee adapters:
+        Axiom (FLASHX8D..)     program id listed there; 40 of 40 pay a listed Axiom wallet;   fee per side 0.86% (median 0.99%, some users pay 0.73%)
+        Terminal, ex Padre (term9YPb..)   40 of 40 pay its listed wallet;  1.01%      GMGN (GMgnVFR8..)  40 of 40;  1.00%      Photon (BSfD6SHZ..)  40 of 40;  1.01%      Trojan (troyXT7T.. beside a direct call)  40 of 40;  1.01%
+        Pump App (6Vo3245e..)  program id listed there; no app fee found in 40 of 40          Bloom (b1oomGGq..)  program id listed there; fee not measured
+        NOT one app: DFlow (DF1ow4ts..) is a router; 30 of 40 sampled trades touch a wallet of the FOMO app, 3 of Phantom.   Jupiter is a router, too.   'own program' = any other calling program (hundreds, partly paid bots);  'direct' = no identifying program;  'direct + other' = a side program such as Lighthouse or Memo.
+        Trap found: some copy bots (9ddjzqYh..) send dust to the fee wallets of Axiom, Trojan, GMGN and BullX.  A label by 'touches the app's wallet' would count them as customers; the label by calling program does not.
+      STOP RULE ('fewer than five labels can be named with certainty'): 7 named -> PASSED.
+      CHANGE 2 -- THE PLANNED MAIN TEST CANNOT SHOW INFORMATION.  Two buyers of the same token in the same slot have the same future price.  A 60-second comparison there only measures the price they paid (execution); the 24-hour comparison adds how they close the position.
+        Information is tested separately: price move AFTER the slot of the trade, between trades of the same token in the same minute.
+      CHANGE 3 -- APP FEES are not in any PnL of this project (they are separate transfers).  Measured above and subtracted in T4.
+  P12 CHANGE 1 -- launches by the SAME launcher in the minute are taken out of the crowding measure and held constant.   CHANGE 2 -- launches with the same name or symbol in that minute are separated from the rest (a crowded minute could just be many copies of one story).
+      CHANGE 3 -- copies are classified by what was known at that moment: 'hot' = a launch of the same name|symbol by another launcher in the last 6 h already had >= 100 outside buyers; 'early' = it gets them only later; 'cold' = never.  The old rarity filter (<= 50 uses in two months) looked into the future and would remove the hottest stories; replaced by 'not used >= 10 times in the week before'.
+  P6  CHANGE 1 -- timing is measured against a LOCAL own clock (holding times exchanged only between 10 neighbouring positions of the wallet), because holding times shrink with experience and the block-wide clock would turn that into false learning.
+      CHANGE 2 -- bad luck makes wallets stop, so survivors start with better luck than skill and then 'decline'.  The size of this bias is simulated (no learning at all, real residuals, real stopping rule) and reported with the result.
+
+14. WHAT DISCOVERY SHOWED (full output at the end of this file)
+----------------------------------------------------------------
+  #2 (B07)  Raw 24-h differences between the customers of the apps: spread 6.9 points; same wallets compared with themselves: 2.1 points (60 s: 2.9 -> 0.0).  Same token and slot: Axiom and Terminal users buy earlier in the slot than users of GMGN, direct and own-program trades (0.6 to 1.0 places, 2.3 to 3.4 points of price);
+            DFlow, Jupiter and Pump App buyers do 3.7 to 14.8 points worse after 24 h than Axiom users who bought the same token in the same slot.  Trades without an app are followed by higher prices than Axiom trades in the same token and minute (+1.6 points in 60 s).  Shuffled labels: 0.
+  P12       Crowding: elasticity -0.16 .. -0.23 in all six blocks (pilot: -0.5 .. -0.8, inflated by a launcher's own other launches); launches 20 and 30 minutes away: 0.  Holds inside launchers (-0.13) and for different names (-0.13 .. -0.20).  Tokens that already exist lose nothing.
+            Copied names: a copy of a popular name gets no more buyers than a copy of an unpopular one; the same launcher gets 7% FEWER buyers with a hot copy than with a new name; copies die sooner.
+  P6        Same wallet, per tenfold experience: abnormal 24-h return -0.7 points [-1.1, -0.3]; the simulation without learning gives -0.9; timing 0.0 [-0.3, +0.3].  The experience premium of +6.2 points between a wallet's positions 1-5 and 51-100 is selection (share 1.05 [0.92, 1.19]).
+            Wallets quit after bad results: 4.7% after the worst fifth of five-trade results, 1.5% after the best.
+
+15. PRE-REGISTERED RULES (hashed in out/ext/prereg_log.txt before the confirmation runs; * = primary claim)
+-----------------------------------------------------------------------------------------------------------
+  'in >= 4 of 5' = in at least four of B08-B12.  CI = 95% interval.  Scripts run unchanged with the argument conf.
+  #2   validity gate: shuffled labels in the same cells: at most 3 of the ~20 intervals of T1 placebo per block exclude 0, and the mean absolute effect on the 60-s result is < 0.3 points, in >= 4 of 5.
+     * I1 MOSTLY THE CUSTOMER, NOT THE APP: spread of the app effects for the same wallet (T2) <= half of the spread between the same buys without that comparison (T0m), for the 24-h result, in >= 4 of 5.
+       I2 EXECUTION: in the same token and slot, buys by GMGN, by 'direct' and by 'own program' are worse than Axiom's in the 60-s result (CI high < 0), each in >= 4 of 5.
+       I3 HOLDING: in the same token and slot, the 24-h result before app fees of DFlow, Jupiter and Pump App buyers is worse than that of Axiom users (CI high < 0), each in >= 4 of 5.
+       I4 INFORMATION: 'direct' trades are followed by higher prices than Axiom trades (T3, 60 s, CI low > 0) in >= 4 of 5.   Same question for the same wallet (T3w): reported.
+       I5 DOES AN APP PAY FOR ITS FEE?  for Axiom, Terminal, GMGN, Trojan: 24-h result after the app fee against DIRECT trades of the same wallet (T4).  An app pays iff CI low > 0 in >= 4 of 5; it costs iff CI high < 0 in >= 4 of 5; otherwise not shown.
+  P12  validity gate: launches 20 and 30 minutes before / after (own minute held constant): at most 3 of 20 intervals exclude 0 and mean |effect| < 0.03.
+     * C1 CROWDING: effect A1 < 0 with CI high < -0.05 in >= 4 of 5.
+       C2 NOT THE SAME STORY AND NOT THE LAUNCHER: the effect of launches with a different name (A9) and the effect inside the same launcher (B2) both have CI high < 0 in >= 4 of 5.
+       C3 ONLY NEWBORN TOKENS COMPETE: buyers of tokens 3-30 minutes old do not react: CI inside +-0.08 in >= 4 of 5.
+       C4 ATTENTION IS NEARLY FIXED: elasticity of all first outside buys to the number of launches: CI high < 0.5 and CI low > 0 in >= 4 of 5.
+     * N1 NO BORROWED ATTENTION: hot minus cold copies, log buyers in 10 min: CI inside +-0.15 in >= 4 of 5 -> confirmed; CI low > 0 in >= 4 of 5 -> the opposite (borrowed attention exists); otherwise open.
+       N2 COPYING A HOT NAME DOES NOT HELP THE LAUNCHER: same launcher, hot minus new, log buyers in 10 min: CI high < 0 in >= 4 of 5.
+       N3 COPIES DIE SOONER: still traded after 12 h, hot minus new: CI high < 0 in >= 4 of 5.      N4 COPIES END IN EXTRACTION MORE OFTEN: hot minus new: CI low > 0 in >= 4 of 5.
+  P6   power gate: the planted learning of +0.03 per tenfold experience is found (CI low > 0) in return and timing.
+     * L1 NO LEARNING IN RETURNS: per tenfold experience, CI high < +0.01 with wallet effects and with wallet + day effects, AND CI high minus the simulated bias < +0.01 (wallet effects).
+       L2 NO LEARNING IN TIMING: CI high < +0.01 in both.      L3 THE EXPERIENCE PREMIUM IS SELECTION: lower end of the interval of the selection share >= 0.70.
+       L4 BAD RESULTS MAKE WALLETS LEAVE: chance to stop after the worst fifth of five-trade results >= 2 x the chance after the best fifth, and coefficient with trading pace held constant CI high < 0.
+       L5 BEHAVIOUR CHANGES ALTHOUGH RESULTS DO NOT: shorter holding, earlier entry and shorter gaps between positions, each with CI high < 0.

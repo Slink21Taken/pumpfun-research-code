@@ -1,0 +1,4 @@
+"""t3_mask.py -- the mask must hit the chain-verified dropout episode 2026-09-18 05:22-05:46 and must not depend on the block (share of launches masked against the share of masked bins)."""
+from nlib import *
+P=Log("t3_mask"); c=con("2GB"); la=c.execute(f"SELECT cslot, ct, lb FROM '{BASE}/la.parquet' ORDER BY cslot").df(); m=MASK(); t=np.interp(m*150+75, la.cslot, la.ct); s,e=ms("2026-09-18 05:22:00"),ms("2026-09-18 05:46:00"); tot=(np.interp(e,la.ct,la.cslot)-np.interp(s,la.ct,la.cslot))/150
+P("masked bins in the verified episode", int(((t>=s)&(t<=e)).sum()), "of", round(tot,1)); P("share of bins masked by block", {b: round(float(((t>=bw(b)[0])&(t<bw(b)[1])).sum()/((bw(b)[1]-bw(b)[0])/1000/47)),3) for b in BL}); c.register("mb",MASKTAB()); P("share of launches excluded", c.execute(f"SELECT lb, round(avg((m>0)::INT),3) FROM (SELECT lb, {MSKSQL('la.cslot')} m FROM '{BASE}/la.parquet' la WHERE mid%5=0) GROUP BY 1 ORDER BY 1").fetchall()); P.done()

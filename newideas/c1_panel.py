@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""c1_panel.py <blocks...> -- P12 launch panel cw_<b>.parquet (population N: non-mayhem, SOL quote, unmasked, full 24 h, not an instant buyout). Counts only what is known at launch on the right-hand side.
+ n0 = other-launcher launches (all normal launches of the corpus, not only N) in the same clock minute; s0 = launches of the same launcher in it; n_k = other-launcher launches in minute + k; f60 / b60 = other-launcher launches in the 60 s after / before; h_prev = launches of this launcher before this one (from 08-08)
+ copy class from the normalised name|symbol: earlier launches of the SAME key by a DIFFERENT launcher in the 6 h before: 'hot' = one of them already had >= 100 outside buyers at this moment; 'early' = none yet, but one of them reaches 100 later (same story, before it was hot); 'cold' = none ever; 'self' = only own earlier launches; 'new' = none.
+ tmpl = the key was used by >= 10 launches in the 7 days before the last 6 h (template name, not a story). dcr = minutes since the original crossed 100 buyers (negative = before)."""
+from nlib import *
+for b in sys.argv[1:]:
+    if os.path.exists(f"{BASE}/cw_{b}.parquet"): continue
+    t0 = time.time(); c = con("4GB"); A, Z = bw(b)
+    c.execute(f"CREATE TABLE l AS SELECT la.mid, la.ct, la.ct // 60000 m, coalesce(ln.lw, la.cwid)::BIGINT lw, la.host, la.t22, length(coalesce(token_name, '')) nlen, lower(regexp_replace(coalesce(token_name, '') || '|' || coalesce(symbol, ''), '[^\\p{{L}}\\p{{N}}|]', '', 'g')) k, lb FROM '{BASE}/la.parquet' la LEFT JOIN '{BASE}/ln.parquet' ln USING (mid) WHERE NOT may")
+    c.execute(f"CREATE TABLE h AS SELECT mid, row_number() OVER (PARTITION BY lw ORDER BY ct, mid) - 1 h_prev, count(*) OVER (PARTITION BY lw ORDER BY ct RANGE BETWEEN 86400000 PRECEDING AND 1 PRECEDING) h24 FROM l")
+    c.execute(f"CREATE TABLE w AS SELECT * FROM l WHERE ct >= {A} - 90000000 AND ct < {Z} + 3600000"); c.execute("CREATE TABLE mt AS SELECT m, count(*) n FROM w GROUP BY 1"); c.execute("CREATE TABLE ml AS SELECT m, lw, count(*) n FROM w GROUP BY 1, 2")
+    lab = f"'{BASE}/lab_{b}.parquet'"
+    c.execute(f"CREATE TABLE n AS SELECT l.*, h.h_prev, h.h24, q.cslot, q.dev0, q.slot0, q.nslot0, q.no1, q.no10, q.nb_o, q.pnl_o, q.buy_o, q.ext, q.pump5, q.org, q.dump, q.tlast, q.plast, q.pref, (q.\"gt\" IS NOT NULL AND q.\"gt\" <= q.ct + 86400000) grad FROM {lab} q JOIN l USING (mid) JOIN h USING (mid) WHERE NOT q.may AND NOT q.zr AND q.n_curve > 0 AND q.msk = 0 AND q.full24 AND NOT coalesce(q.\"gt\" - q.ct <= 1000, false)")
+    sh = ", ".join(f"(SELECT n FROM mt WHERE mt.m = n.m + {k}) - coalesce((SELECT n FROM ml WHERE ml.m = n.m + {k} AND ml.lw = n.lw), 0) n_{'m' if k < 0 else 'p'}{abs(k)}" for k in (-30, -20, -10, -5, -2, -1, 1, 2, 5, 10, 20, 30))
+    c.execute(f"CREATE TABLE a AS SELECT n.*, (SELECT n FROM mt WHERE mt.m = n.m) - x.n n0, x.n - 1 s0, {sh} FROM n JOIN ml x ON x.m = n.m AND x.lw = n.lw")
+    # +-60 s windows by running counts
+    c.execute("CREATE TABLE r AS SELECT mid, count(*) OVER (ORDER BY ct RANGE BETWEEN 60000 PRECEDING AND 1 PRECEDING) - count(*) OVER (PARTITION BY lw ORDER BY ct RANGE BETWEEN 60000 PRECEDING AND 1 PRECEDING) b60, count(*) OVER (ORDER BY ct RANGE BETWEEN 1 FOLLOWING AND 60000 FOLLOWING) - count(*) OVER (PARTITION BY lw ORDER BY ct RANGE BETWEEN 1 FOLLOWING AND 60000 FOLLOWING) f60 FROM w")
+    # copies
+    c.execute(f"CREATE TABLE pr AS SELECT a.mid, a.ct, a.lw, o.mid o, o.ct oct, o.lw olw FROM (SELECT mid, ct, lw, k FROM a WHERE length(k) > 4) a JOIN w o ON o.k = a.k AND o.ct < a.ct AND o.ct >= a.ct - 21600000")
+    pv = VALID[VALID.index(b) - 1] if VALID.index(b) else None; src = [b] + ([pv] if pv else []); U = " UNION ALL ".join(f"SELECT p.mid, least(coalesce(tb0, 9e15), coalesce(ptb0, 9e15))::BIGINT t FROM '{BASE}/po_{x}.parquet' p JOIN '{BASE}/gp_{x}.parquet' g USING (mid, wid) WHERE g.g = 'O' AND nbc + nbp > 0 AND mid IN (SELECT DISTINCT o FROM pr)" for x in src)
+    c.execute(f"CREATE TABLE x100 AS SELECT mid o, t t100 FROM (SELECT mid, t, row_number() OVER (PARTITION BY mid ORDER BY t) i FROM ({U})) WHERE i = 100")
+    c.execute("CREATE TABLE cc AS SELECT pr.mid, bool_or(olw <> pr.lw) oth, bool_or(olw <> pr.lw AND t100 <= pr.ct) hot, bool_or(olw <> pr.lw AND t100 IS NOT NULL) ever, count(*) FILTER (olw <> pr.lw) npr, min(oct) FILTER (olw <> pr.lw) oct0, max((pr.ct - t100) / 60000.0) FILTER (olw <> pr.lw) dcr FROM pr LEFT JOIN x100 USING (o) GROUP BY 1")
+    c.execute(f"CREATE TABLE tk AS SELECT a.mid, count(*) u7 FROM (SELECT mid, k, ct FROM a WHERE length(k) > 4) a JOIN l o ON o.k = a.k AND o.ct < a.ct - 21600000 AND o.ct >= a.ct - 626400000 WHERE a.k IN (SELECT k FROM l GROUP BY 1 HAVING count(*) >= 10) GROUP BY 1")
+    put(c, "SELECT a.* EXCLUDE (k), hash(a.k) kh, length(a.k) klen, r.b60, r.f60, CASE WHEN cc.hot THEN 'hot' WHEN cc.oth AND cc.ever THEN 'early' WHEN cc.oth THEN 'cold' WHEN cc.mid IS NOT NULL THEN 'self' ELSE 'new' END cp, coalesce(cc.npr, 0) npr, (a.ct - cc.oct0) / 60000.0 dorig, cc.dcr, coalesce(tk.u7, 0) >= 10 tmpl, coalesce(tk.u7, 0) u7 FROM a JOIN r USING (mid) LEFT JOIN cc USING (mid) LEFT JOIN tk USING (mid)", f"{BASE}/cw_{b}.parquet", "mid")
+    print(b, "launches", f"{c.execute(f'''SELECT count(*) FROM '{BASE}/cw_{b}.parquet' ''').fetchall()[0][0]:,}", c.execute(f"SELECT cp, count(*) FROM '{BASE}/cw_{b}.parquet' WHERE NOT tmpl GROUP BY 1 ORDER BY 1").fetchall(), f"{time.time() - t0:.0f}s", flush=True); c.close()
+print("c1 FINISHED", flush=True)

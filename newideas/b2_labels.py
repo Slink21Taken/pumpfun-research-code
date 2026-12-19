@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""b2_labels.py <blocks...> -- F2 labels (new_ideas.md F2), one row per launch, 24-h horizon. Definitions: new_ideas_results.txt section 2. Class P = PumpSwap boost vault (buys and burns 17.58 SOL; b1b_boost.py), neither linked nor outsider. Writes lab_<b>.parquet and gp_<b>.parquet (actor class of every position)."""
+from nlib import *
+H24, H6 = 86_400_000, 21_600_000; W30 = 5700   # 30 min in slots (0.317 s per slot)
+mask = MASKTAB()
+for b in sys.argv[1:]:
+    if os.path.exists(f"{BASE}/lab_{b}.parquet"): continue
+    t0 = time.time(); c = con("5GB"); c.execute(f"CREATE TABLE la AS SELECT * FROM '{BASE}/la.parquet' WHERE lb = '{b}'"); TR = f"'{BASE}/tr_{b}.parquet'"; c.register("mb", mask)
+    c.execute(f"CREATE TABLE s AS SELECT * FROM '{BASE}/st_{b}.parquet'")
+    # --- actor classes
+    c.execute(f"CREATE TABLE p AS SELECT *, tsc + tsp - tbc - tbp exc FROM '{BASE}/po_{b}.parquet'")
+    # token provenance: tokens sold by a wallet that never bought them came from a holder; they count as the operator's when the creator group (creator, creation-transaction buyers, megabuyer) holds at least half as many unsold tokens
+    c.execute("CREATE TABLE xr AS SELECT mid, coalesce(sum(greatest(tbc + tbp - tsc - tsp, 0)) FILTER (WHERE cre OR itx OR mega), 0) >= .5 * coalesce(sum(exc) FILTER (WHERE exc > 0 AND NOT cre AND NOT itx AND NOT ag AND NOT mega), 0) xok FROM p GROUP BY 1")
+    put(c, """SELECT mid, p.wid, CASE WHEN bv.wid IS NOT NULL THEN 'P' WHEN ag THEN 'A' WHEN cre THEN 'C' WHEN itx THEN 'T' WHEN mega THEN 'M' WHEN exc >= 1e12 AND exc >= .5 * (tsc + tsp) AND xok THEN 'X' WHEN cs AND la.gt - la.ct <= 1000 THEN 'B' WHEN cs THEN 'S' ELSE 'O' END g, CASE WHEN xok AND exc > 0 AND NOT (cre OR itx OR ag OR mega) THEN exc / (tsc + tsp) ELSE 0 END xf FROM p JOIN xr USING (mid) JOIN la USING (mid) LEFT JOIN (SELECT mid, wid FROM '""" + f"{BASE}/boost.parquet" + """') bv USING (mid, wid)""", f"{BASE}/gp_{b}.parquet", "mid, wid")
+    c.execute(f"CREATE TABLE g AS SELECT * FROM '{BASE}/gp_{b}.parquet'")
+    # --- group PnL at 24 h: cash + own executable sale of what the group holds
+    c.execute("""CREATE TABLE q AS SELECT mid, gg, sum(cash) cash, greatest(sum(hold), 0) hold, sum(buy) buy, sum(nb) nb, sum(xs) xs FROM (
+          SELECT mid, CASE WHEN g IN ('C', 'T', 'X', 'M', 'B') THEN 'L' ELSE g END gg, ((prc + prp) * (CASE WHEN g IN ('S', 'O') THEN 1 - xf ELSE 1 END) - cc - cp) / 1e9 cash, tbc + tbp - (tsc + tsp) * (CASE WHEN g IN ('S', 'O') THEN 1 - xf ELSE 1 END) hold, (cc + cp) / 1e9 buy, (nbc + nbp > 0)::INT nb, 0 xs FROM p JOIN g USING (mid, wid)
+          UNION ALL SELECT mid, 'L', (prc + prp) * xf / 1e9, -(tsc + tsp) * xf, 0, 0, (prc + prp) * xf / 1e9 FROM p JOIN g USING (mid, wid) WHERE g IN ('S', 'O') AND xf > 0) GROUP BY 1, 2
+        UNION ALL SELECT mid, 'c', sum(prc + prp - cc - cp) / 1e9, greatest(sum(tbc + tbp - tsc - tsp), 0), sum(cc + cp) / 1e9, count(*), 0 FROM p WHERE cre GROUP BY 1""")
+    c.execute("""CREATE TABLE q2 AS SELECT q.*, cash + CASE WHEN q.hold <= 0 THEN 0 WHEN la.gt IS NOT NULL AND la.gt <= la.ct + 86400000 THEN coalesce(0.9875 * least(sqrt(la.gsol::DOUBLE * la.gtok * s.pp24) * hold / (sqrt(la.gsol::DOUBLE * la.gtok / s.pp24) + hold), greatest(sqrt(la.gsol::DOUBLE * la.gtok * s.pp24) - CASE WHEN NOT la.may AND la.gsol BETWEEN 84e9 AND 86e9 THEN 17.5845e9 ELSE 0 END, 0)), 0) / 1e9 ELSE coalesce(0.9875 * least(s.vs * hold / (s.vt + hold), greatest(s.vs - 30e9, 0)), 0) / 1e9 END pnl FROM q JOIN la USING (mid) JOIN s USING (mid)""")
+    c.execute("""CREATE TABLE gr AS SELECT mid, """ + ", ".join(f"coalesce(max({v}) FILTER (WHERE gg = '{k}'), 0) {v}_{n}" for k, n in (("L", "l"), ("S", "s"), ("O", "o"), ("c", "c")) for v in ("pnl", "cash", "buy", "nb")) + ", coalesce(max(xs) FILTER (WHERE gg = 'L'), 0) xs FROM q2 GROUP BY 1")
+    # --- slot-level price path, curve then pool
+    rf = [f"{X}/rows/{os.path.basename(f)}" for f, (a, z) in L.ranges("swap").items() if z >= L.ts(L.WIN[b][0]) and a <= L.ts(L.WIN[b][1]) + pd.Timedelta(hours=25)]; lo, hi = c.execute("SELECT min(pid), max(pid) FROM la").fetchall()[0]
+    c.execute(f"""CREATE TABLE px AS SELECT mid, slot, max(t.t) t, arg_max(vs::DOUBLE / vt, seq) p, arg_max(vs, seq) / 1e9 - 30 r, false pool FROM {TR} t JOIN la USING (mid) WHERE ok AND t.t <= la.ct + {H24} AND (la.gslot IS NULL OR t.slot <= la.gslot) GROUP BY 1, 2
+        UNION ALL SELECT mid, r.slot, max(r.t), arg_max(qa::DOUBLE / ta, tx_index), NULL, true FROM read_parquet({rf!r}) r JOIN la USING (pid) WHERE la.qsol AND r.pid BETWEEN {lo} AND {hi} AND r.t <= la.ct + {H24} AND ta > 0 AND qa >= 1e6 AND r.slot > la.gslot GROUP BY 1, 2""")
+    # --- first outsider buy
+    c.execute("CREATE TABLE fo AS SELECT mid, min(least(coalesce(s0, 2000000000), coalesce(ps0, 2000000000))) sref, min(least(coalesce(tb0, 9e15), coalesce(ptb0, 9e15)))::BIGINT tref FROM p JOIN g USING (mid, wid) WHERE g = 'O' AND nbc + nbp > 0 GROUP BY 1")
+    c.execute("CREATE TABLE o10 AS SELECT mid, count(*) FILTER (WHERE least(coalesce(tb0, 9e15), coalesce(ptb0, 9e15)) <= la.ct + 600000) no10, count(*) FILTER (WHERE least(coalesce(tb0, 9e15), coalesce(ptb0, 9e15)) <= la.ct + 60000) no1 FROM p JOIN g USING (mid, wid) JOIN la USING (mid) WHERE g = 'O' AND nbc + nbp > 0 GROUP BY 1")
+    # --- pump: peak within 6 h after the first outsider trade
+    c.execute(f"CREATE TABLE rf AS SELECT fo.*, px.p pref FROM fo ASOF JOIN px ON px.mid = fo.mid AND px.slot <= fo.sref"); c.execute(f"CREATE TABLE pk AS SELECT px.mid, max(p) ppk, arg_max(slot, p) spk, arg_max(t, p) tpk, arg_max(pool, p) pkpool FROM px JOIN rf USING (mid) WHERE px.slot >= rf.sref AND px.t <= rf.tref + {H6} GROUP BY 1")
+    c.execute(f"""CREATE TABLE fl AS SELECT mid, g, t.slot, (CASE WHEN b THEN sol ELSE -sol END)::DOUBLE / 1e9 f, CASE WHEN b THEN 0 ELSE sol END::DOUBLE / 1e9 se FROM {TR} t JOIN pk USING (mid) JOIN g USING (mid, wid) WHERE ok
+        UNION ALL SELECT la.mid, g, r.slot, CASE WHEN buy THEN qa ELSE -qa END::DOUBLE / 1e9, CASE WHEN buy THEN 0 ELSE qa END::DOUBLE / 1e9 FROM read_parquet({rf!r}) r JOIN la USING (pid) JOIN g ON g.mid = la.mid AND g.wid = r.wid WHERE la.qsol AND r.pid BETWEEN {lo} AND {hi} AND r.t <= la.ct + {H24} AND ta > 0 AND qa > 0""")
+    c.execute("CREATE TABLE ru AS SELECT fl.mid, sum(f) run_all, sum(f) FILTER (WHERE g = 'O') run_out FROM fl JOIN rf USING (mid) JOIN pk USING (mid) WHERE fl.slot > rf.sref AND fl.slot <= pk.spk GROUP BY 1")
+    # --- dumps: value in the venue falls >= 80% below the highest level of the last 30 min. Curve: SOL in the curve (peak >= 1 SOL); pool: price. 'pr' = the price-only rule on both venues (comparison)
+    c.execute(f"CREATE TABLE dd AS SELECT mid, slot, t, pool, p, r, max(p) OVER w mp, max(r) OVER w mr FROM px WINDOW w AS (PARTITION BY mid, pool ORDER BY slot RANGE BETWEEN {W30} PRECEDING AND CURRENT ROW)")
+    c.execute("CREATE TABLE du AS SELECT mid, min(slot) st, min(t) tt, arg_min(pool, slot) dpool, arg_min(mp, slot) mp, arg_min(mr, slot) mr FROM dd WHERE (NOT pool AND mr >= 1 AND r <= .2 * mr) OR (pool AND p <= .2 * mp) GROUP BY 1"); c.execute("CREATE TABLE dp AS SELECT mid, min(t) ttp FROM dd WHERE p <= .2 * mp GROUP BY 1")
+    c.execute(f"CREATE TABLE ds AS SELECT du.mid, max(px.slot) spkd FROM du JOIN px ON px.mid = du.mid AND px.pool = du.dpool AND px.slot <= du.st AND px.slot >= du.st - {W30} AND ((NOT du.dpool AND px.r >= du.mr - 1e-9) OR (du.dpool AND px.p >= du.mp * (1 - 1e-12))) GROUP BY 1")
+    c.execute("CREATE TABLE dg AS SELECT fl.mid, sum(se) dse, sum(se) FILTER (WHERE g IN ('C', 'T', 'X', 'M', 'B')) dsl, sum(se) FILTER (WHERE g = 'S') dss FROM fl JOIN du USING (mid) JOIN ds USING (mid) WHERE fl.slot > ds.spkd AND fl.slot <= du.st GROUP BY 1")
+    c.execute("CREATE TABLE lst AS SELECT mid, arg_max(p, slot) plast, max(t) tlast, min(p) FILTER (WHERE pool) minpool FROM px GROUP BY 1")
+    c.execute(f"CREATE TABLE ob AS SELECT mid, sum(sol) FILTER (WHERE b AND wid = la.cwid AND slot = la.cslot) / 1e9 dev0, sum(sol) FILTER (WHERE b AND wid <> la.cwid AND slot = la.cslot) / 1e9 slot0, count(DISTINCT wid) FILTER (WHERE b AND wid <> la.cwid AND slot = la.cslot) nslot0 FROM {TR} t JOIN la USING (mid) WHERE ok AND t.seq <= 400 GROUP BY 1")
+    c.execute(f"CREATE TABLE mk AS SELECT mid, {MSKSQL('la.cslot')} msk FROM la")
+    put(c, f"""SELECT la.mid, la.cwid, la.ct, la.cslot, la.may, la.t22, la.host, la.lb, la.gt, la.seed, la.qsol, s.zr, s.n_curve, s.n_pool, mk.msk, (la.ct + {H24} <= {END_MS}) full24, gr.* EXCLUDE (mid), coalesce(dev0, 0) dev0, coalesce(slot0, 0) slot0, coalesce(nslot0, 0) nslot0, rf.tref, rf.pref, pk.ppk, pk.tpk, pk.pkpool, ru.run_all, ru.run_out, coalesce(o10.no10, 0) no10, coalesce(o10.no1, 0) no1,
+        du.tt tdump, du.dpool, dg.dse, dg.dsl, dg.dss, dp.ttp tdump_price, lst.plast, lst.tlast,
+        (gr.pnl_l > .5 AND gr.pnl_o < -.5) ext, coalesce(pk.ppk / rf.pref, 0) >= 5 pump5, (coalesce(ru.run_out >= .5 * ru.run_all AND ru.run_out > 0, false) AND NOT coalesce(la.gt - la.ct <= 1000, false)) org, (du.tt IS NOT NULL) dump, coalesce(coalesce(dg.dsl, 0) >= .5 * dg.dse, false) insd
+        FROM la JOIN s USING (mid) LEFT JOIN gr USING (mid) LEFT JOIN ob USING (mid) LEFT JOIN rf USING (mid) LEFT JOIN pk USING (mid) LEFT JOIN ru USING (mid) LEFT JOIN o10 USING (mid) LEFT JOIN du USING (mid) LEFT JOIN dg USING (mid) LEFT JOIN dp USING (mid) LEFT JOIN lst USING (mid) LEFT JOIN mk USING (mid)""", f"{BASE}/lab_{b}.parquet", "mid")
+    print(f"{b}: launches {c.execute(f'''SELECT count(*) FROM '{BASE}/lab_{b}.parquet' ''').fetchall()[0][0]:,}; {time.time() - t0:.0f}s", flush=True); c.close()
+print("b2 FINISHED", flush=True)

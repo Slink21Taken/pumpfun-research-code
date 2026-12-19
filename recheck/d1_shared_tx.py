@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""d1_shared_tx.py -- final skim 2026-12-12: rl_.txc charges the whole transaction fee to EVERY trader of a shared transaction (0.5-1.3% of first buys). Does that move P15 (same wallet, with minus without a landing service, net 24-h return)? Same strata as s_p15, all buys against buys alone in their transaction. B08-B12."""
+import sys; sys.path.insert(0, "./newideas"); from nlib import *
+P = L.Log(f"{PROJ}/out/recheck/d1_shared_tx.txt"); c = con("4GB", 3); o = []
+c.execute("CREATE TABLE a AS " + " UNION ALL ".join(f"SELECT wid, '{b}' b, tp0 tp, ntr, least(greatest((cash + mk - coalesce(txc, 0)) / buy, -1), 3) y, CASE WHEN ds = 0 THEN 0 WHEN ds <= 2 THEN 1 WHEN ds <= 25 THEN 2 WHEN ds <= 200 THEN 3 WHEN ds <= 2000 THEN 4 ELSE 5 END ab, CASE WHEN sol < .1 THEN 0 WHEN sol < .5 THEN 1 WHEN sol < 2 THEN 2 ELSE 3 END sb FROM '{BASE}/ap_{b}.parquet' WHERE tp0 IS NOT NULL" for b in CONF))
+for s, nm in ((2, "Jito"), (8, "Helius"), (6, "Astralane"), (5, "Nozomi")):
+    for lab, w in (("all buys", "true"), ("alone in the transaction", "ntr = 1")):
+        z = c.execute(f"WITH a1 AS (SELECT * FROM a WHERE {w} AND tp IN (0, {s})), e AS (SELECT wid FROM a1 GROUP BY 1 HAVING count(*) FILTER (tp = {s}) >= 20 AND count(*) FILTER (tp = 0) >= 20), g AS (SELECT wid, b, ab, sb, avg(y) FILTER (tp = {s}) - avg(y) FILTER (tp = 0) d, count(*) FILTER (tp = {s}) n1, count(*) FILTER (tp = 0) n0 FROM a1 JOIN e USING (wid) GROUP BY 1, 2, 3, 4) SELECT wid, sum(d * n1 * n0 / (n1 + n0)) num, sum(n1 * n0 / (n1 + n0)::DOUBLE) den FROM g WHERE n1 > 0 AND n0 > 0 GROUP BY 1 ORDER BY 1").df(); f = lambda v: (v * z.num).sum() / (v * z.den).sum(); ci = cboot(z, "wid", f, 500); o.append(dict(service=nm, buys=lab, wallets=len(z), diff_points=100 * f(1.0), lo=100 * ci[0], hi=100 * ci[1]))
+P(pd.DataFrame(o).round(3).to_string(index=False)); P("# FINISHED")

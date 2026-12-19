@@ -1,0 +1,44 @@
+SEPARATE ANALYSIS (seperate_analysis.txt v2) -- RULES FIXED BEFORE THE FIRST RUN   (written 2026-12-13, user go: 'start on the HDBSCAN, isolation forests, UMAP scan')
+Nothing below is changed after a run.  Any later change is logged as a deviation with its reason.
+
+DATA
+  Population N per block from lab_<b>: NOT may AND NOT zr AND n_curve > 0 AND msk = 0 AND full24 AND NOT (gt - ct <= 1000).  Launcher = ln.lw.  Mayhem agent excluded.  Boost vaults are never buyers on the curve.
+  SEARCH blocks: S3 and S2 = B01-B05, B07;  S1 = B07 only.   CHECK blocks: B08-B12 (not opened for any lead before the lead sentences are hashed, T6).
+  Deviation known in advance: rl_B01 does not exist, so S2 features are built from en_ / po_ / lab_ (the inputs of rl_) for every block alike.
+
+FEATURES (outcomes NEVER enter: profit, cash, mk, return, no-sale, app label, role, swarm, launcher identity)
+  S3 launch: launcher's own buy in the creation tx (dev0), create-slot buyers / SOL (nslot0, slot0), buys / distinct buyers / SOL in the first 60 s after creation, median gap between buys in the first 60 s
+             and its coefficient of variation, share of first-60-s buys whose SOL amount equals another buy's amount in the same launch, Token-2022 flag, name length, metadata host (one-hot of the 10 most common
+             hosts of the search blocks, rest = other), launches by other launchers in the same minute (n0), launcher's earlier launches (h_prev), earlier launches of the CREATE ROW'S creator address (cr_prev),
+             creator field = launcher (signer) flag, hour of day (sin, cos).
+  S2 wallet x block (>= 20 curve positions of population N in the block): positions per active day, median / IQR of entry slot after creation, median position in slot (ks / nks), median / IQR of the stake,
+             distinct stakes per position, share of round totals (lm_), median / IQR of holding time (first buy -> first sell, unsold = 24 h), buys per position, sells per position, share of positions
+             entered after graduation (pool only), active hours, share of activity in the quietest 6 hours of the day (UTC).  B07 only: median priority fee, median tip, share with a labelled tip, modal compute limit share.
+             (fee columns are left out of the cross-block runs so B01-B05 and B07 are comparable)
+  S1 first buy (B07, app in direct / direct + other / own program, buyer has 1-5 curve positions in the WHOLE corpus): compute limit, compute price, priority fee, tip, landing-service code (one-hot, top 8),
+             instruction of the call (pd, one-hot of the 8 most common values AMONG S1 ROWS, rest = other), traders in the tx, signers in the tx, stake, round total flag, slots after creation, place in slot,
+             buyers before, SOL in the curve, hour of day (sin, cos).
+  Preparation: log1p for amounts, counts and times; robust scaling (median / IQR) inside each block; values capped at +-8 after scaling (CASE WHEN for NULL; NULL -> 0 after scaling plus a missing flag when > 1% NULL).
+
+METHOD
+  Isolation forest: sklearn IsolationForest, 500 trees, max_samples 2,048, 10 seeds (0..9), score = mean of -score_samples over the seeds.  Top 200 rows per table read in groups (feature that makes them odd = largest |scaled value|).
+  HDBSCAN: sklearn.cluster.HDBSCAN, 60,000 random rows (seed 0), PCA components holding 90% of the variance, min_cluster_size 300 and 1,000, min_samples 50 (fixed), cluster_selection_method 'eom'.
+           Other rows: label of the nearest sampled row (1-NN in PCA space); a nearest row that is noise gives 'unassigned'.
+  UMAP: drawing only, in venv_umap/ (never venv/); falls back to PCA if the install fails.  No number in the write-up comes from UMAP.
+
+TESTS
+  T1 S3+S2 isolation forest: 50 planted rows (real rows with 3 random features replaced by another row's value at that feature's 99.9th percentile or 0.1th, sign random); PASS iff >= 40 of 50 land in the top 1% of scores.
+     S1 HDBSCAN: 2,000 first buys each from Axiom, Pump App, Terminal, GMGN, Trojan (buyers with 1-5 positions, B07) mixed in, labels hidden.  App A is RECOVERED iff the group holding most of A's planted rows holds
+        >= 50% of them AND A is >= 80% of the planted rows in that group.  PASS iff >= 3 of 5 recovered (judged at min_cluster_size 300).
+     S2 HDBSCAN (no labels available): the same planted-row check is not applicable; S2 HDBSCAN is gated by T2 and T3 only.
+     S3 drift: forest fitted on B01-B05, applied to B07.  PASS iff the share of B07 launches above the B01-B05 99th percentile is >= 2x higher after 2026-09-12 15:00 UTC than before it,
+        AND after that time launches whose creator field is not the launcher are flagged at >= 3x the rate of the others.   FAIL -> S3 stops (no leads from S3).
+  T2 noise: every scaled column shuffled independently, same pipeline.  PASS iff the shuffled run finds <= 20% as many groups as the real run (or <= 2 groups).
+  T3 stability: 20 bootstrap draws of the 60,000 rows refitted; a group is STABLE iff its mean best Jaccard (on the drawn rows) >= 0.5.   S2 groups must also come back (best Jaccard of centroid-assigned members
+     >= 0.5, using the nearest-group assignment of a model fitted on that block alone) in >= 4 of the 6 search blocks; S1 groups in both halves of B07 (09-08..09-10 / 09-10..09-12, split at 09-10 12:00 UTC).
+  T4 a group is a VALUE (not a behaviour) iff the rows sharing one exact raw value of one feature (cu, cup, pf, tip, tp, pd, ntr, ns, round, stake) give Jaccard >= 0.8 with the group.
+  T5 KNOWN iff >= 80% of the group's rows (S1 buys) or wallets (S2) fall into ONE known set: a P14 role (rl_ role, S1) / majority role (S2), swarm cores (sc_), follower wallets (fp_.f), launchers (ln.lw), mayhem agent, crankers.
+  T6 at most 5 leads (stable, not value, not known).  One falsifiable sentence each, written and hashed in out/ext/prereg_log.txt before B08-B12 are opened; then 5-10 addresses per lead followed on chain (rpc_lib).
+  Described AFTER grouping, never used to form groups: no-sale share (ns = 0), 24-h return, app label of the wallet's other buys, role, side program.  S1 KEY QUESTION: groups whose no-sale share is >= 2x the S1 average.
+  STOP: T1 fail -> that scan stops.   No group passes T3 -> 'no stable groups beyond the known roles' (valid result, logged).
+  VERIFICATION: 50 random rows per table recomputed by separate code (u0_verify.py); row counts against the source tables; same seed twice gives identical labels; T1-T3 printed before any lead.

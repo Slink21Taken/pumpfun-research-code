@@ -1,0 +1,7 @@
+"""v3_boost_check.py -- who are the rows of v2 (3) that are not purchases of the vault's own token?"""
+from nlib import *
+P = Log("v3_boost_check"); c = con("4GB"); R = [f for f in sorted(glob.glob(f"{L.ROOT}/2026-09_d01-12/swap/*.parquet"))][-4]
+c.execute(f"CREATE TABLE b AS SELECT b.*, w.wallet, la.mint FROM '{BASE}/boost.parquet' b JOIN '{X}/wallets.parquet' w USING (wid) JOIN '{BASE}/la.parquet' la USING (mid)")
+c.execute(f"CREATE TABLE r AS SELECT b.wallet, b.b, b.n, b.mint, x.dex, x.input_mint, x.output_mint, x.output_mint = b.mint own FROM read_parquet('{R}') x JOIN b ON b.wallet = x.trader")
+P(c.execute("SELECT own, count(*) n, count(DISTINCT wallet) wallets FROM r GROUP BY 1").fetchall()); P(c.execute("SELECT wallet, any_value(b) total, any_value(n) swaps, count(*) FILTER (NOT own) other_rows, count(DISTINCT output_mint) mints FROM r GROUP BY 1 HAVING count(*) FILTER (NOT own) > 0 ORDER BY 4 DESC LIMIT 12").df().to_string())
+P("all vaults: wallets that also appear in other activity (swaps per wallet-hour table, total swaps > 60):"); fs = sorted(glob.glob(f"{X}/whour/*.parquet")); t = c.execute(f"SELECT b.wid, any_value(b.b) tot, sum(h.n) n FROM b JOIN read_parquet({fs!r}) h USING (wid) GROUP BY 1").df(); P("   vaults", len(t), "; with > 60 swaps anywhere", int((t.n > 60).sum()), "; of them with a total of 17.58 SOL", int(((t.n > 60) & (t.tot >= 17.575)).sum())); bad = t[t.n > 60].wid; bad.to_frame().to_parquet(f"{O}/boost_suspect.parquet"); P("   share of false positives", round(len(bad) / len(t), 4)); P.done()

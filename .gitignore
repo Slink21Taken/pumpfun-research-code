@@ -1,0 +1,22 @@
+# raw data, derived tables, caches: never commit
+hf_cache/
+out/
+duckdb_tmp/
+*.parquet
+!data/gap_mask_bins.parquet
+*.duckdb
+*.log
+__pycache__/
+*.pyc
+venv/
+venv_*/
+.venv/
+.env
+.env.*
+*token*.txt
+*.pem
+*.key
+*.bak*
+.DS_Store
+.idea/
+.vscode/

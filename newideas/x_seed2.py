@@ -1,0 +1,7 @@
+"""x_seed2.py -- does k = S x K stay at graduate.sol_amount x tokens while the boost vault buys and burns?  S and K solved from two adjacent swaps.  Graduations before 09-13."""
+from nlib import *
+P=Log("x_seed2"); c=con("4GB"); fs=sorted(glob.glob(f"{X}/rows/*.parquet"))[:60]; c.execute(f"CREATE TABLE g AS SELECT l.pid,l.gslot,\"gt\" g,l.may,gsol/1e9 gs,gtok/1e12 gk,(b.mid IS NOT NULL) bo,b.b vb FROM '{BASE}/la.parquet' l LEFT JOIN '{BASE}/boost.parquet' b USING(mid) WHERE l.pid IS NOT NULL AND qsol AND \"gt\"<{ms('2026-09-12')} AND l.pid%10=0")
+d=c.execute("""WITH r AS (SELECT g.*, (r.t-g.g)/1000 dt, r.qa/1e9*(CASE WHEN buy THEN 1 ELSE -1 END) q, r.ta/1e12*(CASE WHEN buy THEN 1 ELSE -1 END) t, r.slot, r.tx_index x FROM read_parquet(%r) r JOIN g USING(pid) WHERE r.t<=g.g+7200000),
+ s AS (SELECT *, lead(q) OVER w q2, lead(t) OVER w t2, lead(slot) OVER w sl2 FROM r WINDOW w AS (PARTITION BY pid ORDER BY slot, x)) SELECT * FROM s WHERE abs(q)>=.3 AND abs(q2)>=.3 AND q*q2>0"""%fs).df()
+a=d.q/d.t; b=d.q2/d.t2; K=(d.q2+b*d.t)/(b-a); S=a*K-d.q; d["S"]=S; d["K"]=K; d["k"]=S*K/(d.gs*d.gk); d=d[(d.S>0)&(d.K>0)&(d.k<5)]; d["phase"]=pd.cut(d.dt,[-1,5,60,180,345,600,3600,7200])
+P(d[~d.may&d.bo].groupby("phase",observed=True).k.describe(percentiles=[.25,.5,.75]).round(4).to_string()); P("no boost / mayhem\n"+d[d.may].groupby("phase",observed=True).k.describe(percentiles=[.25,.5,.75]).round(4).to_string()); P.done()

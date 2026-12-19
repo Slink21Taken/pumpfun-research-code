@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""i_a_p1.py -- 20.5 ia: P1's E2 with PumpSwap legs."""
+import sys; sys.path.insert(0, "./swap_run"); from i_lib import *; import math; sys.path.insert(0, f"{L.PROJ}/todo_diag"); import pred1_run as P1
+P = L.Log(f"{O}/i_a_p1.txt"); W = {"NEW1": P1.WINDOWS["NEW1"], "OCT2": P1.WINDOWS["OCT2"], "B08": ("2026-09-13 00:00:00+00", "2026-09-17 22:00:00+00")}; D = f"{L.PROJ}/out/todo"; top = list(pd.read_csv(f"{D}/pred1_frozen_list.csv").u); ctl = pd.read_csv(f"{D}/pred1_control_draws.csv"); allw = sorted(set(top) | set(ctl.u)); ok = []
+for lab, (a, z) in W.items():
+    c = con("3500MB"); trf = P1.overlapping("trade", a, z); w0 = P1.pnl_table(c, trf, a, z, allw)   # original function: fills table pos (u, mint, bt, bc, st, sp)
+    c.execute(f"CREATE TABLE wl AS SELECT wid, wallet u FROM {WAL} WHERE wallet IN (SELECT u FROM grpw)")
+    c.execute(f"""CREATE TABLE pl AS SELECT w.u, p.mint, coalesce(sum(qa) FILTER (WHERE buy), 0) * 1.0102 pbc, coalesce(sum(ta) FILTER (WHERE buy), 0)::DOUBLE pbt, coalesce(sum(qa) FILTER (WHERE NOT buy), 0)::DOUBLE psp, coalesce(sum(ta) FILTER (WHERE NOT buy), 0)::DOUBLE pst
+       FROM read_parquet({rows(a, z)!r}) r JOIN wl w USING (wid) JOIN {POOLS} p USING (pid) WHERE p.quote_mint = '{WS}' AND t BETWEEN epoch_ms(TIMESTAMPTZ '{a}') AND epoch_ms(TIMESTAMPTZ '{z}') GROUP BY 1, 2""")
+    w1 = c.execute("""WITH j AS (SELECT pos.u, pos.mint, bc + coalesce(pbc, 0) bc, bt + coalesce(pbt, 0) bt, sp + coalesce(psp, 0) sp, st + coalesce(pst, 0) st, (pst > 0) ps FROM pos LEFT JOIN pl USING (u, mint)) SELECT u, count(*) positions, sum(ps::INT) with_pool_sell, sum(bc * least(1.0, st / bt)) closed_cost,
+        sum(sp * least(1.0, bt / greatest(st, 1e-9)) * (st > 0)::INT - bc * least(1.0, st / bt)) realized, sum(bc) all_cost, sum(sp * least(1.0, bt / greatest(st, 1e-9)) * (st > 0)::INT) sourced_proceeds FROM j GROUP BY 1""").df().set_index("u"); P(f"\n=== {lab} {a} -> {z}: list positions with a pool sell {int(w1.loc[w1.index.intersection(top)].with_pool_sell.sum()):,} of {int(w1.loc[w1.index.intersection(top)].positions.sum()):,}")
+    for nm, w in (("curve only (the confirmed version)", w0), ("WITH POOL LEGS", w1)):
+        R = [P1.e2_compare(w, top, list(ctl[ctl.draw == k].u), np.random.default_rng(100 + k)) for k in range(1, 6)]; f = R[0]; ps = f["diff"] > 0 and f["ci_lo"] > 0 and all(r["diff"] > 0 for r in R); T = w.loc[w.index.intersection(top)]; C = w.loc[w.index.intersection(ctl[ctl.draw == 1].u)]
+        P(f"  {nm}: trimmed return list {f['top_trim']:+.3f} vs control {f['ctrl_trim']:+.3f}; diff {f['diff']:+.4f} [{f['ci_lo']:+.4f}, {f['ci_hi']:+.4f}], draws {min(r['diff'] for r in R):+.4f}..{max(r['diff'] for r in R):+.4f} -> {'PASS' if ps else 'FAIL'}; untrimmed {f['top_untrimmed']:+.3f} vs {f['ctrl_untrimmed']:+.3f}; list total {T.realized.sum() / 1e9:,.0f} SOL, top-10 share {f['top10_share']:.2f}; everything open at zero: list {T.sourced_proceeds.sum() / T.all_cost.sum() - 1:+.3f}, control {C.sourced_proceeds.sum() / C.all_cost.sum() - 1:+.3f}; still open share of cost: list {1 - T.closed_cost.sum() / T.all_cost.sum():.3f}")
+        if nm[0] == "W": ok.append(ps)
+    a_ = w1.loc[w1.index.intersection(top)].realized; b_ = w0.loc[w0.index.intersection(top)].realized; P(f"  rank correlation of list wallets' PnL before / after adding the pool: {a_.corr(b_, 'spearman'):.3f}"); c.close()
+P(f"\nVERDICT ia: {'EDGE SURVIVES REAL EXITS (3 of 3)' if all(ok) else f'PASS in {sum(ok)} of 3 windows'}")

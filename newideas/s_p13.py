@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""s_p13.py <disc|conf> -- P13 life after graduation (rules: new_ideas_results.txt section 3). Pools by block of graduation, 24 h. DRAINED = price below 10% of the starting price (time of the first crossing). Floor of a pool with a boost vault: (17.5845 / 84.99)^2 = 4.28% of the starting price."""
+from nlib import *; from lifelines import KaplanMeierFitter, CoxPHFitter; from lifelines.utils import concordance_index
+mode = sys.argv[1]; BB = DISC if mode == "disc" else CONF; P = Log(f"s_p13_{mode}")
+def load(bs):
+    o = []
+    for b in bs:
+        g = pd.read_parquet(f"{BASE}/gd_{b}.parquet").assign(block=b); s = pd.read_parquet(f"{BASE}/sg_{b}.parquet"); g["swarm"] = g.mid.isin(s.mid).astype(int); o.append(g)
+    g = pd.concat(o, ignore_index=True); g = g[g.msk == 0].copy(); a = (g.g - g.ct) / 1000; g["age"] = a; g["kind"] = np.where(g.may, "mayhem", np.where((a <= 1) & (g.mega.fillna(0) >= 300), "instant + megabuy", np.where(a <= 1, "instant", np.where(a <= 60, "1-60 s", np.where(a <= 600, "1-10 min", "> 10 min")))))
+    g["T"] = np.where(g.td10.notna(), g.td10 / 1000, 86400).clip(1); g["E"] = g.td10.notna().astype(int); g["top"] = (g.mx / g.tot).fillna(1); g["crs"] = (g.cre.fillna(0) / g.tot).fillna(0); g["lb_"] = np.log1p(g.curve_buyers.fillna(0)); g["lm"] = np.log1p(g.mega.fillna(0)); g["l5"] = np.log1p(g.b5.fillna(0)); g["lage"] = np.log1p(g.age.clip(lower=0)); g["cl"] = g.cwid.fillna(-g.mid); return g
+G = load(BB); P("pools by kind", G.groupby(["block", "kind"]).size().unstack().to_string())
+t = G.groupby("kind").agg(pools=("mid", "size"), drained_1h=("td10", lambda x: (x <= 3.6e6).mean()), drained_24h=("E", "mean"), median_h=("T", lambda x: x.median() / 3600), above_start_24h=("p24", lambda x: (x >= 1).mean()), price_24h=("p24", "median"), at_floor_24h=("p24", lambda x: (x <= .0475).mean()), peak=("pk", "median"), traders=("ntr", "median"), last_swap_h=("last", lambda x: x.median() / 3.6e6)); P("\nH1 / H4 SURVIVAL BY KIND (price against the starting price of the pool)\n" + t.round(3).to_string())
+d = G.pivot_table(index="block", columns="kind", values="E"); P("\ndrained within 24 h by block\n" + d.round(3).to_string()); r = []
+for b in BB:
+    g = G[G.block == b]; i = g.kind.isin(["instant", "instant + megabuy"]).to_numpy(); o_ = (g.kind == "> 10 min").to_numpy(); f = lambda w, g=g, i=i, o_=o_: np.average(g.E[i], weights=w[i] + 1e-12) - np.average(g.E[o_], weights=w[o_] + 1e-12); g = g.sort_values("mid"); i = g.kind.isin(["instant", "instant + megabuy"]).to_numpy(); o_ = (g.kind == "> 10 min").to_numpy(); f = lambda w: np.average(g.E[i], weights=w[i] + 1e-12) - np.average(g.E[o_], weights=w[o_] + 1e-12); ci = cboot(g, "cl", f, 500); r.append(dict(block=b, instant_drained=g.E[i].mean(), slow_drained=g.E[o_].mean(), diff=g.E[i].mean() - g.E[o_].mean(), lo=ci[0], hi=ci[1], instant_at_floor=(g.p24[i] <= .0475).mean(), slow_at_floor=(g.p24[o_] <= .0475).mean()))
+P("\nH1 / H2 instant buyouts against slow graduations (> 10 min)\n" + pd.DataFrame(r).round(3).to_string(index=False)); pd.DataFrame(r).to_csv(f"{O}/s_p13_h1_{mode}.csv", index=False)
+km = []
+for k, g in G.groupby("kind"): m = KaplanMeierFitter().fit(g["T"], g.E); km.append(pd.Series({f"{h}": float(m.predict(s)) for h, s in (("1 min", 60), ("10 min", 600), ("1 h", 3600), ("6 h", 21600), ("24 h", 86399))}, name=k))
+P("\nKaplan-Meier share of pools still above 10% of the starting price\n" + pd.DataFrame(km).round(3).to_string())
+P("\nprice after 24 h: share of pools by band\n" + G[~G.may].assign(b=pd.cut(G.p24, [0, .04, .0475, .1, .3, 1, 1e9], labels=["< 4%", "4-4.75% (floor)", "4.75-10%", "10-30%", "30-100%", "above start"])).groupby("kind", observed=True).b.value_counts(normalize=True).unstack().round(3).to_string())
+# H2 / H3: what predicts draining among non-mayhem pools
+F1 = ["k_inst", "k_mega", "k_1060", "k_110"]; H = ["top", "crs", "lb_"]; M3 = ["lm", "l5", "lage"]; TRG = ["self_trig", "crank"]; SW = ["swarm"]
+def feats(g):
+    g = g[~g.may].copy(); g["k_inst"] = (g.kind == "instant").astype(float); g["k_mega"] = (g.kind == "instant + megabuy").astype(float); g["k_1060"] = (g.kind == "1-60 s").astype(float); g["k_110"] = (g.kind == "1-10 min").astype(float); g["self_trig"] = (g.trigw == g.cwid).astype(float); n = g.groupby(["block", "trigw"]).mid.transform("size"); g["crank"] = ((n >= 50) & (g.trigw != g.cwid)).astype(float); return g
+tr = feats(load(DISC if mode == "conf" else ["B01", "B02", "B03", "B04"])); te = feats(G if mode == "conf" else load(["B05", "B07"])); P(f"\nH2 / H3 COX MODEL, trained on {sorted(tr.block.unique())}, tested on {sorted(te.block.unique())}; non-mayhem pools; concordance (0.5 = no information)"); o = []
+for nm, cols in (("kind only", F1), ("+ curve holders (top holder, creator share, buyers)", F1 + H), ("+ first 5 slots and age", F1 + H + M3), ("+ who triggered the graduation", F1 + H + M3 + TRG), ("+ swarm group (known only later)", F1 + H + M3 + TRG + SW)):
+    m = CoxPHFitter(penalizer=.01).fit(tr[cols + ["T", "E", "cl"]], "T", "E", cluster_col="cl", robust=True); row = dict(model=nm, train=m.concordance_index_)
+    for b in sorted(te.block.unique()): x = te[te.block == b]; row[b] = concordance_index(x["T"], -m.predict_partial_hazard(x[cols]), x.E)
+    o.append(row); last = m if nm.startswith("+ who") else (last if o and len(o) > 1 else m)
+P(pd.DataFrame(o).round(3).to_string(index=False)); m = CoxPHFitter(penalizer=.01).fit(te[F1 + H + M3 + TRG + SW + ["T", "E", "cl"]], "T", "E", cluster_col="cl", robust=True); P("\nhazard ratios in the test blocks (robust, clustered by creator)\n" + m.summary[["exp(coef)", "exp(coef) lower 95%", "exp(coef) upper 95%", "p"]].round(4).to_string())
+s = te[te.kind == "> 10 min"].copy(); P(f"\nH2b among slow graduations only (n {len(s):,}): drained share by tertile of the top holder's share of the curve supply", s.assign(q=pd.qcut(s.top, 3, labels=["low", "mid", "high"])).groupby("q", observed=True).agg(n=("E", "size"), top_share=("top", "median"), drained=("E", "mean")).round(3).to_dict("index"), "; by tertile of the number of curve buyers", s.assign(q=pd.qcut(s.lb_, 3, labels=["few", "mid", "many"])).groupby("q", observed=True).agg(buyers=("curve_buyers", "median"), drained=("E", "mean")).round(3).to_dict("index")); P.done()

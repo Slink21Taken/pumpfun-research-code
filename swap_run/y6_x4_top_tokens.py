@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""y6_x4_top_tokens.py -- X4 without its top tokens (research_done.txt: 'no leave-the-top-tokens-out run was done'). Ledger positions: curve buyers of tokens that graduated; gain added by SOURCED pool legs at average cost, by block of graduation."""
+import sys; sys.path.insert(0, "./swap_run"); from i_lib import *
+P = L.Log(f"{O}/y6_x4_top_tokens.txt"); c = con("4GB"); pd.set_option("display.width", 300)
+c.execute(f"CREATE TABLE p AS SELECT pid, mint, gt FROM {POOLS} WHERE quote_mint = '{WS}' AND NOT coalesce(is_may, false)"); c.execute("CREATE TABLE b AS SELECT * FROM (VALUES " + ",".join(f"('{b}', TIMESTAMPTZ '{L.WIN[b][0]}', TIMESTAMPTZ '{L.WIN[b][1]}')" for b in B) + ") t(b, a, z)")
+c.execute(f"CREATE TABLE cv AS SELECT pid, u, sum(cost) cost, sum(tb) tb, sum(proc) proc, sum(ts) ts FROM read_parquet('{X}/ledger/curve_*.parquet') JOIN p USING (mint) GROUP BY 1, 2 HAVING sum(tb) > 0")
+P("unit check, medians of cost and tokens, curve vs pool:", c.execute("SELECT median(cost), median(tb) FROM cv").fetchall(), c.execute(f"SELECT median(cost) FILTER (cost > 0), median(tb) FILTER (tb > 0) FROM read_parquet('{X}/ledger/pool_*.parquet')").fetchall())
+c.execute(f"""CREATE TABLE j AS SELECT cv.pid, cv.cost c0, cv.tb t0, greatest(cv.tb - cv.ts, 0) left0, l.cost c1, l.tb t1, l.proc pr, l.ts s1 FROM cv JOIN {WAL} w ON w.wallet = cv.u JOIN read_parquet('{X}/ledger/pool_*.parquet') l ON l.pid = cv.pid AND l.wid = w.wid WHERE l.ts > 0""")
+c.execute("CREATE TABLE g AS SELECT pid, sum(f * pr - f * s1 * (c0 + c1) / (t0 + t1)) gain, count(*) n FROM (SELECT *, least(1, (t1 + left0) / s1) f FROM j) GROUP BY 1")
+P("gain added by pool legs (ledger units), share of the ten largest tokens, per block of graduation:\n" + c.execute("""WITH k AS (SELECT b, pid, gain, n, row_number() OVER (PARTITION BY b ORDER BY abs(gain) DESC) r FROM g JOIN p USING (pid) JOIN b ON gt BETWEEN a AND z)
+ SELECT b, count(*) tokens, sum(n)::BIGINT positions, sum(gain) total, sum(gain) FILTER (r > 10) without_top10, sum(abs(gain)) FILTER (r <= 10) / sum(abs(gain)) top10_share_abs, median(gain) median_token, avg((gain > 0)::INT) tokens_positive FROM k GROUP BY 1 ORDER BY 1""").df().round(3).to_string(index=False)); P("FINISHED")

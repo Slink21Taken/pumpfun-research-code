@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""s_p1.py <disc|conf> -- P1 (idea) entry luck or exit skill (rules: new_ideas_results.txt section 3). Log points; before fees unless stated."""
+from nlib import *; from scipy import stats
+mode = sys.argv[1]; BB = DISC if mode == "disc" else CONF; P = Log(f"s_p1_{mode}"); c = con("4500MB"); EX = lambda b: f"'{BASE}/ex_{b}.parquet'"; o, o2 = [], []
+for b in BB:
+    for W in (1, 10, 60):
+        z = c.execute(f"SELECT count(*) n, avg(r) ret, avg(e) entry_, avg(x) exit_, var_samp(r) v, covar_samp(e, r) ce, covar_samp(x, r) cx, avg(e) FILTER (r > 0) ew, avg(x) FILTER (r > 0) xw, median(x) mx FROM (SELECT lx - le r, m{W} - le e, lx - m{W} x FROM {EX(b)}) WHERE abs(r) < 5").df().iloc[0]; o.append(dict(block=b, window=f"{W} min", n=int(z.n), mean_return=z.ret, entry=z.entry_, exit=z.exit_, var_share_entry=z.ce / z.v, winners_entry=z.ew, winners_exit=z.xw, median_exit=z.mx))
+    s = c.execute(f"SELECT CASE WHEN s0 - la.cslot = 0 THEN '1 create slot' WHEN s0 - la.cslot <= 25 THEN '2 1-25 slots' WHEN s0 - la.cslot <= 200 THEN '3 26-200 slots' WHEN s0 - la.cslot <= 2000 THEN '4 201-2000' ELSE '5 later' END stage, count(*) n, avg(m10 - le) entry_, avg(lx - m10) exit_, avg(lx - le) ret FROM {EX(b)} JOIN '{BASE}/la.parquet' la USING (mid) WHERE abs(lx - le) < 5 GROUP BY 1").df(); o2.append(s.assign(block=b))
+R = pd.DataFrame(o); P("H1 DECOMPOSITION: return = entry (average price of the W after buying against the price paid) + exit (price received against that average)\n" + R.round(3).to_string(index=False)); P("\n   by entry stage (W = 10 min)\n" + pd.concat(o2).pivot_table(index="stage", columns="block", values=["entry_", "exit_"]).round(3).to_string())
+P("\nOWN-CLOCK DECOMPOSITION (positions held >= 1 s by wallets with >= 20): clock = price after the wallet's holding time of another position, timing = price just before the real sale against that, impact = own sale and delay"); o = []
+for b in BB:
+    z = c.execute(f"SELECT count(*) n, avg(lx - le) ret, avg(lp - le) clock, avg(lb - lp) timing, avg(lx - lb) impact, covar_samp(lp - le, lx - le) / var_samp(lx - le) v_clock, covar_samp(lb - lp, lx - le) / var_samp(lx - le) v_timing, covar_samp(lx - lb, lx - le) / var_samp(lx - le) v_impact FROM {EX(b)} WHERE abs(lx - le) < 5 AND lp IS NOT NULL AND lb IS NOT NULL AND abs(lp - le) < 5 AND wid IN (SELECT wid FROM {EX(b)} GROUP BY 1 HAVING count(*) >= 20)").df().iloc[0]; o.append(dict(block=b, **z.to_dict()))
+P(pd.DataFrame(o).round(3).to_string(index=False))
+P("\nH2 EXIT SKILL ACROSS WALLETS (>= 20 closed positions in the block; t = mean / SE of the exit component, W = 10 min; null = the same positions sold at one random moment of the window)"); o = []
+for b in BB:
+    w = c.execute(f"SELECT wid, count(*) n, avg(x) mx, stddev(x) sx, avg(y) my, stddev(y) sy, avg(e) me, avg(x) FILTER (h = 0) x0, avg(x) FILTER (h = 1) x1, avg(e) FILTER (h = 0) e0, avg(e) FILTER (h = 1) e1 FROM (SELECT wid, lx - m10 x, nr - m10 y, m10 - le e, hash(mid) % 2 h FROM {EX(b)} WHERE abs(lx - le) < 5) GROUP BY 1 HAVING count(*) >= 20").df(); t, tn = w.mx / (w.sx / np.sqrt(w.n)), w.my / (w.sy / np.sqrt(w.n)); p = stats.norm.sf(t); q = stats.false_discovery_control(np.nan_to_num(p, nan=1)); o.append(dict(block=b, wallets=len(w), med_exit=w.mx.median(), null_med=w.my.median(), t_gt2=(t > 2).mean(), null_t_gt2=(tn > 2).mean(), t_lt_m2=(t < -2).mean(), null_lt_m2=(tn < -2).mean(), skilled_FDR5=(q < .05).mean(), split_half_exit=w.x0.corr(w.x1, "spearman"), split_half_entry=w.e0.corr(w.e1, "spearman"), corr_entry_exit=w.me.corr(w.mx, "spearman")))
+P(pd.DataFrame(o).round(3).to_string(index=False))
+for XN, XF in (("all positions, never-sold ones count as sold at 24 h (PRIMARY)", ""), ("closed positions only", " AND lx IS NOT NULL")):
+    P("\nH2b TIMING SKILL AGAINST THE WALLET'S OWN CLOCK (>= 20 positions; null = sign-flipped positions, i.e. real and shuffled holding time exchanged at random); " + XN); o = []; KEEP = {}
+    for b in BB + ([VALID[VALID.index(BB[0]) - 1]] if mode == "conf" else []):
+        w = c.execute(f"SELECT wid, count(*) n, avg(d) m, stddev(d) s, avg(d * g) m0, avg(d) FILTER (h = 0) d0, avg(d) FILTER (h = 1) d1, median(hd) / 1000 hold, sum(ret * buy) pnl, avg(ret) r FROM (SELECT wid, lb - lp d, CASE WHEN hash(mid, wid, 3) % 2 = 0 THEN 1 ELSE -1 END g, hash(mid) % 2 h, ts0 - tb0 hd, ret, buy FROM {EX(b)} WHERE abs(lb - lp) < 8{XF}) GROUP BY 1 HAVING count(*) >= 20 ORDER BY wid").df(); w["t"] = w.m / (w.s / np.sqrt(w.n)); w["t0"] = w.m0 / (w.s / np.sqrt(w.n)); KEEP[b] = w
+        if b not in BB: continue
+        q = stats.false_discovery_control(np.nan_to_num(stats.norm.sf(w.t), nan=1)); q2 = stats.false_discovery_control(np.nan_to_num(stats.norm.cdf(w.t), nan=1)); o.append(dict(block=b, wallets=len(w), mean_timing=w.m.mean(), median_timing=w.m.median(), t_gt2=(w.t > 2).mean(), null_gt2=(w.t0 > 2).mean(), t_lt_m2=(w.t < -2).mean(), null_lt=(w.t0 < -2).mean(), good_FDR5=(q < .05).mean(), bad_FDR5=(q2 < .05).mean(), split_half=w.d0.corr(w.d1, "spearman"), net_ret_good=w.r[q < .05].mean(), net_ret_rest=w.r[q >= .05].mean(), hold_good=w.hold[q < .05].median(), hold_rest=w.hold[q >= .05].median()))
+    P(pd.DataFrame(o).round(3).to_string(index=False)); o = []
+    for b in BB:
+        i = VALID.index(b) - 1
+        if i >= 0 and VALID[i] in KEEP: j = KEEP[VALID[i]].merge(KEEP[b], on="wid"); g = j.t_x > 2; o.append(dict(pair=f"{VALID[i]}->{b}", wallets=len(j), timing_corr=j.m_x.corr(j.m_y, "spearman"), good_before=g.mean(), timing_now_good=j.m_y[g].mean(), timing_now_rest=j.m_y[~g].mean(), still_t_gt2=(j.t_y[g] > 2).mean(), net_ret_good=j.r_y[g].mean(), net_ret_rest=j.r_y[~g].mean()))
+    P("   persistence of own-clock timing\n" + pd.DataFrame(o).round(3).to_string(index=False))
+P("\nPERSISTENCE, previous valid block -> this block (wallets with >= 20 closed positions in both), rank correlation; and the former top 10% by exit skill"); o = []
+for b in BB:
+    i = VALID.index(b) - 1
+    if i < 0: continue
+    a, z = [c.execute(f"SELECT wid, count(*) n, avg(lx - m10) x, avg(m10 - le) e, avg(ret) r, avg(lb - lb10) pre, avg(la60 - lx) post, sum(ret * buy) pnl FROM {EX(k)} WHERE abs(lx - le) < 5 GROUP BY 1 HAVING count(*) >= 20").df() for k in (VALID[i], b)]; j = a.merge(z, on="wid"); top = j.x_x >= j.x_x.quantile(.9); o.append(dict(pair=f"{VALID[i]}->{b}", wallets=len(j), exit_corr=j.x_x.corr(j.x_y, "spearman"), entry_corr=j.e_x.corr(j.e_y, "spearman"), top_exit_now=j.x_y[top].mean(), others_exit_now=j.x_y[~top].mean(), top_net_ret=j.r_y[top].mean(), others_net_ret=j.r_y[~top].mean(), top_price_10s_before_sale=j.pre_y[top].mean(), others_before=j.pre_y[~top].mean(), top_60s_after=j.post_y[top].mean(), others_after=j.post_y[~top].mean()))
+P(pd.DataFrame(o).round(3).to_string(index=False)); P("H3: 'price_10s_before_sale' > 0 means they sell into a rise; '60s_after' < 0 means the price falls after their sale."); P.done()

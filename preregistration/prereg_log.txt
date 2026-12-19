@@ -1,0 +1,109 @@
+2026-12-08 15:55:40 UTC extended_validation.txt sections 0-10 (frozen plan, 193 lines) sha256=ec44cf75696448d9e48a16f9e7195abb92f62c783713d830191e161b5d34581c -- before any Round-5 result was read
+2026-12-08 16:01:43 UTC out/coverage/census_windows.csv (28 census windows, seed 20261208) sha256=987a6d9d3c7cf7f0debd639e6bc105f2815d7b0bceb50ce3b46d5562965dbe9c -- drawn BEFORE any census RPC call
+2026-12-08 16:03:55 UTC extended_validation.txt with AMENDMENT A1 (slot-sampled census) sha256=fa87020244db503fb5bed5ace16f4e3fc147427819d449ae7c7f38dba48dfce2; out/coverage/census_slots.csv (1,120 slots, seed 20261208) sha256=b1335733db67257fd55ecd06c32cffaf3da0d48d6d0ad4339bd2d988fa317685; c1b_getblock_probe.txt sha256=82ee1cc7a3ba2d59d27a04f1bf1cfcb58f6659f7d83e28b5bbd9a1b3bf9247fb -- before any census comparison with the corpus
+2026-12-08 16:12:55 UTC extended_validation.txt with AMENDMENT A2 (Part 2 engine: original val scripts on 12 five-day blocks) sha256=b8d91d097abad8cbb3401245bd85f7f794282f19b04cca37bb0bc522ec365f81 -- before any Part 2 number exists
+2026-12-08 17:58:16 UTC extended_validation.txt with step 1C result (frozen rule) + declaration of refinement 1C-2 sha256=81a96580c3dcabe60e32424607c467307819a7f23bb5ba01d098aa0a8b333d7d; coverage_diag/c1e_refine.py sha256=f8476c4e42e6b755a2e626404b46bd4ced4a6d84903cfd6578658f66109640a3; out/coverage/census_classes.txt sha256=c60153236955f9b254b87967692e02b66be034ce9df73843d53453ab775a4af8 -- refinement declared BEFORE it was run
+2026-12-08 18:00:13 UTC extended_validation.txt checkpoint 2 (step 1C frozen-rule result + declaration of refinement 1C-2) sha256=e4e80e9a60f4c39322993a69d113283e1478d2ed7bfd705cf18c1b77aa6bd903; coverage_diag/c1e_refine.py sha256=f8476c4e42e6b755a2e626404b46bd4ced4a6d84903cfd6578658f66109640a3 (NOT YET RUN); out/census_classes.txt sha256=c60153236955f9b254b87967692e02b66be034ce9df73843d53453ab775a4af8 -- refinement declared BEFORE it was run
+2026-12-08 18:06:41 UTC extended_validation.txt with section 16 (step 3 reduced scope: data-layer re-implementation, chain-truth #14/#18, win-rate null re-implementation, pass criteria) sha256=f9490d2fa84ecfcc0b93681c3005473f827c28b67ef1fa471f024956d6176989 -- declared before any step-3 code exists
+2026-12-08 18:06:49 UTC extended_validation.txt (clock-time corrections in two headings, deviation D49; content otherwise as the 18:06:41 entry) sha256=e64df1ced1fa64abb811965c0acd60818d0fee69ea183aede76090b2f91b0f54
+2026-12-09 07:08:32 UTC step 1C-2 RUN (resumed session 2026-12-09): coverage_diag/c1e_refine.py sha256=f8476c4e42e6b755a2e626404b46bd4ced4a6d84903cfd6578658f66109640a3 (unchanged from the 17:58:16 / 18:00:13 declarations); a partial first run at 2026-12-08 17:58:17 UTC printed only the acceptance check and was interrupted at the session stop (kept as out/coverage/census_refined_first_run_interrupted.txt, deviation D50)
+2026-12-09 07:14:15 UTC steps 1C-3 / 1C-4 DECLARED: coverage_diag/c1f_strata.py sha256=c7de32201eabaf5c6c63ac8a0cd9d148361e1465e4a56ee84e1f9e2ffee8dc9f; coverage_diag/c1g_slot_dropouts.py sha256=5e1af673f55efb1af3ca33c024c43783bb116d1c5a8af5af3442961d611b5cf3; extended_validation.txt sha256=c1d47cad6b12d6b5c5d8c1a0cbd8ff8e1edbefb044356e02c800ecc8a049c8cb -- before either was run
+2026-12-09 07:14:25 UTC extended_validation.txt clock-time fix of the two 2026-12-09 entries (07:10->07:09, 07:15->07:14, read from date -u / this chain); content unchanged sha256=c8601d6c89e2dc762bb9c1b61d4214b364e3b480fa92a45e4896f1c0f32812f8
+2026-12-09 07:15:53 UTC c1g_slot_dropouts.py FIX before any detector output existed (first run crashed after extraction at 'B.empty' = the DataFrame.empty property, not the column; column renamed is_empty; NaT-safe time interpolation): sha256=8ea1b3da6dedcefdbf0e0f0c1b7aa12a7be906aa3d1784279c118b8672ec42b1; method unchanged (deviation D51); first version kept as out/coverage/c1g_slot_dropouts.py.v1_crashed
+2026-12-09 07:16:15 UTC c1g second crash at the per-day print (my rename left the agg key 'empty'; mechanical fix); partial output of the run kept as out/coverage/c1g_slot_dropouts_second_crash.txt (it printed the bin, interval and empty-run sections, read before this fix; the fix changes no number); sha256=06b8574f62628d744d28eae578a73c58d2e204a17314989a6ed701898e3345a8 (D51)
+2026-12-09 07:19:58 UTC step 1D inputs DECLARED (c1g result logged; c1h txmeta recall; masked sensitivity rerun design + comparison rule; frozen status rule applied to c1f): c1h_txmeta_recall.py sha256=1eac5434fad67b55e03528437c7841c5b4da93177e2c181a159542ec3470c2ed; d1_stage_mask.py sha256=aaa59c1aa9a262296a2131306192d6b6a2ca09f1e069f611c2f9295cbd91302e; run_blocks.py (SUITE_STAGE/SUITE_OUT_ROOT) sha256=cc8dcbcb120bc961c86b31b584edb1b4f0519df21e902c977028d7048106ea9a; analyze_blocks.py (SUITE_OUT) sha256=3163811cb365a79ea60baa8bbccdaabd503449f6241c3f677598d87caebfb868; extended_validation.txt sha256=d652a0e28f391e67e2860e21c557d1bd1371aaab4e1df0b4c9ae030498f97888 -- before c1h / masked runs
+2026-12-09 07:20:04 UTC clock fix 07:21->07:19 in the 1D declaration heading; sha256=5e0bb1202cc72734ad4464ecc3903176d35c0220bf2f22d29b274201ef8c547b
+2026-12-09 07:28:11 UTC step 4 + masked extension DECLARED (sha256 prefixes): p1_b08.py=25856b938c6b191c val12_blocks.py=352a9b8985f0bbff panel12_breaks.py=5462b4fbc5a016fa run_blocks.py=169e95eeec5bb959 compare_masked.py=7d11d63e78a363e6 analyze_blocks.py=01e4581d5e4c1493 claim_map.py=1a4aeaba630a0179 d1_coverage.py=6a226aa3b1243adb extended_validation.txt=56841eb6f1a3f26e -- before any of these runs
+2026-12-09 07:28:24 UTC clock fix 07:29->07:28 (step-4 declaration heading); extended_validation.txt sha256=b2ceb450190dc429ea84a72d2787738d8fa1527f12be09e99aada7157e7e3fe5
+2026-12-09 07:34:46 UTC compare_masked.py: BLK definition restored (dropped by my 07:28 RERUN edit; NameError before any output, D58); sha256=7d11d63e78a363e62652a0922de60904ade08488e5c05734d4d7fad80fe16eff
+2026-12-09 07:34:59 UTC compare_masked.py: BLK line rewritten correctly (the previous fix entry did not apply: my 07:28 edit had commented BLK out); sha256=fe8697577e6cfd93c036f1ff183b28e070da14ce02243b47c81ab18fe7176b5c
+2026-12-09 07:36:22 UTC D59: 12-h panel restricted to the 111 manifest-valid bins (out/suite_panel12/valid_bins.txt sha256=8dd4f8a5a6b10f2a); queue_step4b.sh sha256=3ed9afee9e4139e7; before any panel number exists
+2026-12-09 07:43:02 UTC step4_labels.py selector fix (val12 idea number is a separate column; crash before any claim label, D60); sha256=a4ac8579cf1e0d2da9c3622ea0271b3794b0849fb466af67c240f72a793db025
+2026-12-09 07:44:05 UTC results written (13.1-13.3, D59-D61, step-4 status); registry sha256=2b3b95320065e7562d39f42de1c3756b2cae2035c41a131e30f4db61da623337; extended_validation.txt sha256=cc43e60c5f1901fb104b984839a64be780f6efc1dc074919304972c899a48a99
+2026-12-09 07:44:06 UTC deleted out/coverage/masked_stage (9.6 GB temporary masked copies; row counts per file in out/coverage/d1_stage_mask.txt; reproducible with coverage_diag/d1_stage_mask.py)
+2026-12-09 07:45:07 UTC Round 5 section 15 steps 1-5 COMPLETE; docs: improvements_results.txt sha256=eef1ba7522040287, research_done.txt sha256=c76947dea897d3be, registry sha256=2b3b95320065e756; build_reports done
+2026-12-09 07:51:07 UTC extended_validation.txt: documentation record of 07:44-07:45 + D62 + user request to start section 16; sha256=d8545784e006910cec88373ac0edee76d77fcb1518c3a6c35d89949193f4162e
+2026-12-09 07:52:30 UTC AMENDMENT A3 (section 16 / step 3 concrete design; written before any step-3 code; universe.py not opened) extended_validation.txt sha256=ed778dd9963fcf2e6c20f3edbc90c32e3b21297cd3cf79da608ac12e1920ea1f
+2026-12-09 07:54:05 UTC PICK 2 sample DRAWN before any RPC call: out/step3/p2_draw.csv sha256=51982ac03c0ade6339a31252eca4ae5ae1c4deabec75039020237130994ebe5f; p2_corpus_rows.csv sha256=1120abecc7d50c89336c3de227ac6d57a2ae63885212b5eeae0ea462b037e5d4; step3/p2_draw.py sha256=19fcaba5367b8810
+2026-12-09 07:54:54 UTC PICK 2 chain script before its run: step3/p2_chain.py sha256=20ce262af28f0e58cb0b8378a47d4eb813f09aba1f34a6ee14b92b0d4d0ccef7
+2026-12-09 07:56:46 UTC PICK 1 independent layer outputs FROZEN (universe.py not yet opened): p1_layer.py=2240d628b6d59e3c 2026-08-16_mints.parquet=9300c8f36acf616d 2026-08-16_summary.json=20cbb11c204d5a40 2026-09-10_mints.parquet=5716f8102b912d81 2026-09-10_summary.json=d30d46786aee199b 2026-09-15_mints.parquet=be0db2580efc13ad 2026-09-15_summary.json=86b38908852cd957
+2026-12-09 07:57:36 UTC PICK 1 reference script (written after the freeze): step3/p1_reference.py sha256=577a7fc8a071e868d3b3965a765770d4170e346de3c4615ff7343929066327f3
+2026-12-09 07:57:46 UTC p1_reference.py: ambiguous column qualified (binder error before any reference number); sha256=634dfc8b0a3c7520fc29dc0f47f827598a9625a02e2405059e4903479431e58c
+2026-12-09 07:59:34 UTC PICK 3 script before its first run (Step A = SEP gate first): step3/p3_winrate.py sha256=8654c05b516257dc7ef5e0c48bfce2070f9e209934b427596203631ce53b5037
+2026-12-09 08:00:49 UTC POST HOC diagnostic declared and run: step3/p3_cpcheck.py sha256=cae97415d12257a2 (PRE vs PRE_CP gap; descriptive)
+2026-12-09 08:01:18 UTC p3_cpcheck.py extended with an ix_name breakdown (descriptive) sha256=0fb336a72c4a8718
+2026-12-09 08:01:45 UTC p3_cpcheck.py extended (agent breakdown) sha256=0b033394d04169f2
+2026-12-09 08:03:16 UTC MULTIPLICITY list FROZEN before adjustment (first extraction pass printed a list with two extraction faults -- values split over a line break missed, registry item attribution -- fixed before hashing, D63): out/step3/p4_pvalues.csv sha256=b7a47b1ddc31c6930eabcaa24bb7a9f3686ac3febc0125e463fdd6852fed8314; p4_extract.py sha256=0387c07d5cbe7c6b
+2026-12-09 08:14:31 UTC step 3 results written (13.4, status entries from file timestamps, D63-D65, section 16 status); extended_validation.txt sha256=a7363fbb222e2832590fff418cfd94b95a1209ed0670eac5e24264c72611491e
+2026-12-09 08:15:09 UTC registry regenerated with step3_check (registry_round5.py sha256=e74e24a6fdcdfe9b); reports/claims_registry.csv sha256=a0a5494d5b371bdd940d5261a9626457569cc32b21cb82a1f771213061ab39cd
+2026-12-09 08:16:36 UTC Round 5 section 16 (step 3) COMPLETE; research_done.txt sha256=b230829a36a0c8d2, improvements_results.txt sha256=b9e9e84066d2e8fe, extended_validation.txt sha256=213ec0340d2eb67a
+2026-12-09 08:27:41 UTC section 17 written (verdict + user corrections + plans; NOT RUN); extended_validation.txt sha256=eb0937e3c2ba94ae8b3869e2b7f9da067f63337122fe4b247c19a5cbd2b94113
+2026-12-09 08:28:33 UTC clean-room batch 1 SEALED ANSWERS (not in the kit): out/replication/sealed_answers.csv sha256=bdceb62299ce0328a6b012eac99e33d789c1a62f1daf6fb840d977ce413adeff
+2026-12-09 08:29:32 UTC clean-room kit written (section 17.3): CLAIM_SPECS.md=69bd82eae0ce5ba9 raw_files.txt=e0bfdbc34e0db598 README.md=69291c0e3789bc2c setup_clean_room.sh=385c64c48ae206a0; claims_suite/make_sealed_answers.py=4ca9ed21d2f9344e
+2026-12-09 08:30:33 UTC 17.9 deliverables logged; extended_validation.txt sha256=6e1dfbfaf3814353f6f24f981c3815c2005e6007e9299433afbe3bc013b41d41
+2026-12-09 08:32:54 UTC 17.10 correction (#20-#23 August cross-checks) written; extended_validation.txt sha256=eea771bf2ea6b3508c9f6efde6476efe63b6994a667867ff57dd9544ccd94f9a
+2026-12-09 08:40:12 UTC 17.11 correction (#28 V28-1/2 already run and failed) sha256=600664e6226827cb03e7bf3eae0bf2eff11505f326eec601de63527c36e2db91
+2026-12-09 08:45:22 UTC section 18 (#28 status + V28 pre-registration) written BEFORE any V28 code; extended_validation.txt sha256=8ed8647d53893a52bf42c984e04401149ff595f64b1790e2727dbd476f7da364
+2026-12-09 08:45:38 UTC V28-4 wrapper before its run: v28/rpc_confirm_v28.py sha256=ab168c2fb2adffbbcf20b6fb36fb0e4291d05a4d52bd6c944557ab132c66c425; idea28_rpc_confirm.py sha256=f0e6fbed6cb831ca (unmodified)
+2026-12-09 08:46:10 UTC V28-3 base builder before its run: v28/base_b08.py sha256=3c3d9173fe672448c8d02ca34a17f26cb531cba4e33c7dd9e75e3c77a35f1bc5
+2026-12-09 08:47:19 UTC V28-3 axes wrapper before its run: v28/axes_b08.py sha256=99e894f9f66ec6d0685d9cc4f1b79aeb4b0e68e985ecb0e835962cb33427cc9a; idea28_axes.py sha256=586f6ac318c7075a (unmodified)
+2026-12-09 08:47:53 UTC V28-3m sample drawn before any outcome: out/idea28_v28/model_sample.parquet sha256=9cc01f8cd59c8f021a13a0390136745caeceaffd369c9d598bd9f79cea33dfca; v28/bundle_pairs.py sha256=dac0ec5ebb1d44a1
+2026-12-09 08:48:49 UTC V28-3 evaluation before its run: v28/persist.py sha256=45f681edd3d1ee0f51172ab39b9b6389e567ed27fd51d10fd37a9cc71d6ddfbb; bundle gate passed (1,638); B08 axes built
+2026-12-09 08:49:33 UTC D67 (zero-event guard, stricter) declared before the rerun; v28/persist.py sha256=09b182632e038afafd951aee86fa103f959fe8e217b538b4d2a12846fbd135d8; extended_validation.txt sha256=69158832c48019e54e9d15db17cf18279d9e272bfffdd5f459c02e611f8cd705
+2026-12-09 08:50:31 UTC V28-4/5 scoring script before the RPC run finished: v28/rpc_eval.py sha256=49718785d43a190a6999fffa9e116bbd4fc561333889d7f7294cd50b239a6da9
+2026-12-09 09:00:56 UTC 18.4-18.5 (V28-3 results) written; extended_validation.txt sha256=96211c599b86cc2b961a69726cf60453c782240450e32ecabf960e46af93a79d
+2026-12-09 09:06:11 UTC logging pass (user request): 17.12, D67, 18.6, PART 6 (+ sections 17-18), registry (S5-18 V28 note) sha256=eb46a1a50c4340bb, ADDENDUM (24) (backup .bak_20261209b), #28 report; extended_validation.txt sha256=642b0fd16281f533ef42446c05f457b20d1997ee265947805e81376a497b67fb
+2026-12-12 05:53:57 UTC V28-4/5 scoring run by its pre-hashed script (RPC run finished 2026-12-09 09:30 UTC; script sha256 unchanged 49718785d43a190a); NOTE an identical scratch copy (output/temp paths only) was run 2026-12-12 ~05:48 UTC for the user's status question, so the result was known before this entry
+2026-12-12 05:56:53 UTC 18.7-18.8 + D68 (V28-4/5 scored: corroborated PASS/PASS, model PASS/PASS) logged; ADDENDUM (25); extended_validation.txt sha256=c805e94d049ebfb05a3c0e7409f0e36512a57b62928c603d252ae23eb803570a; registry sha256=a7d874b84e8000bb
+2026-12-12 05:58:24 UTC SECTION 19 (swap claims) PRE-REGISTERED before any newly downloaded swap file was read; extended_validation.txt sha256=33597eb51ab13c8995d8084566772a6f34ee27e2ce709971550110dd9a359116; swap_lib.py sha256=ff0b08d89e5789be; val11_blocks.py sha256=abe255d66f00f864
+2026-12-12 06:01:51 UTC GATE G1: 15 of 19 metrics identical in all 3 slices (SEP all 19); 4 first-swapper concentration values differ by <= 0.8 pp = ties (several traders in the first transaction: 9/562, 25/792, 66/431 pools; val11_g1_ties.txt), undefined in the original too -> accepted; DECLARED: the 4 concentration metrics carry a 1 pp tie margin, a block verdict within 1 pp of the band edge is flagged TIE-SENSITIVE.  sw2_megabuy.py sha256=662c5755990ca44b sw3_x4_blocks.py sha256=f0e50e8940506a9f before their first run
+2026-12-12 06:07:14 UTC GATE G2 PASS (9/9 values, sw2_gate.txt); GATE G3 PASS (10/10 within 1%, sw3_gate.txt).  swap_lib.py timezone fix before any output (sha256 38716535e2e385e1).  Label script written BEFORE any block value: sw4_labels.py sha256=5d4ab07c0dc954c9; sw0_manifest.py sha256=1e22211ea5a2e775
+2026-12-12 06:13:57 UTC 19.2 planning note added (swap use-up and deletion plan; nothing run); extended_validation.txt sha256=8e26575e14f06e7cc35bd234c83165591fb803462fe027d068c94f7ec9daf1e1
+2026-12-12 06:16:04 UTC 19.3 planning note added (earlier runs that more swap data would help validate; nothing run); extended_validation.txt sha256=d53893223acfe89c6a06a848eaedc3aec21d340eeaeb9b5753ceeb11f0fbaa06
+2026-12-12 06:45:12 UTC section 20 started (full run); swap_run/x1_extract.py sha256=a25e909f39e3f789
+2026-12-12 06:45:45 UTC 20.2 R1/R2 declared; r1_signatures.py sha256=c8016a40d684162f
+2026-12-12 06:46:28 UTC R2 script before its run: r2_amm_census.py sha256=826cb6be3a2bd71b
+2026-12-12 06:48:01 UTC 20.4 pilot rules declared (lock: no pilot outcome after 2026-09-13 00:00); extended_validation.txt sha256=9c260f0f29cd2ccf9b08b852d184f9967065d7859a5352df5475d5716775f617
+2026-12-12 06:58:43 UTC 20.5 rules for the 19.3 items declared; i_a_p1.py fe327746ef38095b, i_b_winrate.py f523868d62c3bd19
+2026-12-12 07:00:28 UTC scripts before their first run: i_c_rest.py 664ff58fe3f10025 i_a_p1.py fe327746ef38095b i_b_winrate.py f523868d62c3bd19 e_pool.py 5c47b187448d2044 f_rhythm.py 6a1a2e86d3445aa6 g_ledger.py d30222fd66bc9025
+2026-12-12 08:13:52 UTC sections 19-20 COMPLETE (swap suite, 19.3 items, extract verified, pilots, D69-D72); ADDENDUM (26); extended_validation.txt sha256=5056fa88a33d695d41213804b6f83d3a2d28442d5ce519cf4bcb37a168b522bc registry sha256=25f2a9165b2403c7
+2026-12-12 10:01:48 UTC 20.9 rule declared; k2_t10_august.py 81e217671403ed3c extended_validation.txt 3361e97194459dc9
+2026-12-12 10:08:33 UTC 20.9 result + 20.10 logged; extended_validation.txt 4d1f8787458b530d
+2026-12-12 10:28:46 UTC 20.11 rules declared; y1 480bf0d91bd74aaa y2 eb3f7c2f35e5483f ev a02d12dda6b8243d
+2026-12-12 10:30:43 UTC y3 before first run bd63853b61c2530f
+2026-12-12 10:46:17 UTC y3: column alias fixed after a parser error at W1 (no result seen) f5004911875728ce
+2026-12-12 10:46:32 UTC y3: array copy fixed (crash in W3 test, before any W3-W6 test result) 6120c7579da68347
+2026-12-12 10:47:29 UTC y4 (C21/C25 redo: pool = mint for pumpfun rows) 0e5125caaf6b6e6b
+2026-12-12 10:48:34 UTC y5 6350a728e17f9d89
+2026-12-12 10:49:03 UTC y6 65489330997fec14
+2026-12-12 10:51:37 UTC 20.12-20.13 logged; ev 7c99e0632c6d589d rd e0408833fd804ab8
+2026-12-12 10:52:13 UTC 20.14 deletion logged; ev 99cefdf584ba2735
+2026-12-12 11:01:00 UTC 21.1-21.3 declared before any specification is evaluated; ev 719de37e03c72bb0 mv0 dc0261921c5bc25b
+2026-12-12 11:01:53 UTC mv_lib 786857379778abc6 mv1 64878fa3847b3402 before first run
+2026-12-12 11:02:03 UTC mv1 dtype fix after crash at M2 (only M1 seen) f749e839c6fc4b6b
+2026-12-12 11:03:57 UTC mv2 before first run fbdf0ca91c40894e
+2026-12-12 11:06:04 UTC td2 67317939d8d0ccf6
+2026-12-12 11:06:33 UTC s1_stage 0002b3c54d2b7f31 run_blocks (SUITE_STAGE_TX added) 92cc25de1f31873e
+2026-12-12 11:07:15 UTC s3 cf615cbdd83dfe97
+2026-12-12 11:08:40 UTC td3 e96ab77d8fce59f7
+2026-12-12 11:11:25 UTC 21.5 part 1 logged; ev e8593df43618f4cf
+2026-12-12 11:41:05 UTC 21.7-21.9 logged; ev 2b05a886ba2fd9fb
+2026-12-12 11:53:24 UTC section 21 COMPLETE; ev 5016d6b06ce15b2a rd efd25d8157157284 registry 3e307b06d1427fa1
+2026-12-12 11:53:49 UTC D74 + 21.13 rule declared; mv6 b01104b0c6e05d34
+2026-12-12 11:59:30 UTC D74 corrected everywhere; ev 66b04b69512e6dfb registry b3b90e263b1b92e3
+2026-12-12 12:22:47 UTC log completeness check; ev 810ce29e3f00d03f
+2026-12-12 13:37:47 UTC NEW IDEAS rules frozen before any confirmation output; new_ideas_results.txt 7c60044910ab0a48; rules+code+frozen models 5184970b9b299c53e3232c15b99d8554
+2026-12-12 13:42:58 UTC NEW IDEAS deviation (implementation only): s_p11.py H3b self-join replaced by a running count (spilled 46 GB), tie order fixed; discovery output reproduced; s_p11.py 8ffd2c904d948172; H1-H3a of the confirmation run had been printed before this change
+2026-12-12 13:57:38 UTC NEW IDEAS finished; new_ideas_results.txt c365655060447a94; frozen part unchanged (out/newideas/new_ideas_results_PREREG_FROZEN.txt)
+2026-12-12 14:26:54 UTC new_ideas_results.txt: methods section 12 added, frozen part unchanged; 12c5560056e1876a
+2026-12-12 14:31:35 UTC section 23.1 recheck rules declared; ev 6133b75176e9bd1f
+2026-12-12 15:13:30 UTC section 23: reruns done; sealed_top10.csv c5cc95bbc196d27a; kit 854817d6245b278a
+2026-12-12 16:21:23 UTC NEW IDEAS PART IV (#2, P12, P6): rules sections 13-15 frozen, out/newideas4/part4_rules.txt 9e83c175dd6f54b9c72c14cb9df6156e1ddac6380a84537f42430e1b55e4ced9; scripts s4_i2.py 22f23fd933a10977, s4_p12.py 6db02bb8ecf51211, s4_p6.py 07c1d15c57473fdf, fe.py 34f5a129390d7328, c1_panel.py 8e0510241accb5e3, e1_learn.py dee4d1e4d4dc5924, i4_base.py d72867e83a27fff4, b11_cli.py 566b436a85276593, app_fees.json 1e926649699c5f03 -- before any confirmation run
+2026-12-12 16:48:57 UTC NEW IDEAS PART IV finished; new_ideas_results.txt 834a568e8b4860e2; rules unchanged 9e83c175dd6f54b9; judge4.txt b8e9355cded0a356
+2026-12-12 17:04:28 UTC final skim: new_ideas_results.txt 0d5e717c7f68734e (section 22), ev bd985f654129698f (section 26); kit extended to T13, CLAIM_SPECS 67e764a140a8bb91, sealed_top10.csv e2d0b3505b9928d3 (40 values) -- before any clean-room session
+2026-12-13 13:03:03 UTC LEADERBOARD + P5 (research_plan 7b): rules frozen, out/lb5/rules.txt 8be4a0a3552aba744225bc96eb9fbb999e4af70189d629957209ea52b045691b -- before any run
+2026-12-13 14:26:00 UTC LEADERBOARD + P5 finished; rules unchanged 8be4a0a3552aba74; new_ideas_results.txt 47ed035e7ee05ac6 (section 24); ev fa3c691eb01f2b8e (section 29)
+2026-12-13 14:55:23 UTC SEPARATE ANALYSIS (isolation forest / HDBSCAN / UMAP): rules frozen before any run, out/separate_analysis/rules.txt 29a28e9f166cfff1fc9249027b31dadfc2e6f31bf707ec537a816f7ff4b4500d
+2026-12-13 16:30:32 UTC SEPARATE ANALYSIS finished: NO LEADS (T1 fail S3/S2-IF/S1; S2-HDBSCAN no repeat); rules unchanged 29a28e9f166cfff1; new_ideas_results.txt da55ad527ffe31bd (section 25); ev b16c3cc28058a305 (section 30); research_done.txt 05b7e23d900736a1 (ADDENDUM 40)
+2026-12-13 16:44:49 UTC SEPARATE ANALYSIS supplement (post hoc): plot anatomy 25.P, inline diagnostics 25.D, mistake U9 (q6 scaling; S2 result unchanged); rules unchanged 29a28e9f166cfff1; new_ideas_results.txt fb7a4a9f51e2dd00; ev a0a796b1ae74a1b7 (30.1); research_done.txt 09ac7216cf870e29 (ADDENDUM 41)
+2026-12-13 16:48:43 UTC SEPARATE ANALYSIS correction 25.X / ev 30.2 / ADDENDUM 42; new_ideas_results.txt a676b54146a1420c

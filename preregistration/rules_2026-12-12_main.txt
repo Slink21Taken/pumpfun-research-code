@@ -1,0 +1,52 @@
+NEW IDEAS -- FULL STUDIES OF THE RECOMMENDED IDEAS (P11 with the F2 pump / dump labels, P2, #10, F1 + P7, #6, #1, P8, P1, P13, P14, P15)
+======================================================================================================================================
+User request 2026-12-12: 'do both: the pump-and-dump labels, best built with P11, and the new ideas themselves ... only the recommended ones'.
+Sources: reports/new_ideas.md (ideas), extended_validation.txt 20.7 (pilot verdicts), research_done.txt.  Code: newideas/ .  Outputs (verbatim): out/newideas/ .
+'Recommended' = every idea graded GO in 20.7 (P11, P2, #10, F1 + P7, #6, #1, P8, P1, P13), P14 ('good idea, do it') and P15 ('good, but only after P14').  The MAYBE and NO ideas were NOT run.
+
+1. DATA AND PERIODS
+-------------------
+  Curve trades of all launches 2026-08-09 -> 10-08 (218 M rows; deduplicated by payload_hash), PumpSwap swaps of every graduated token (586.6 M, out/swap_extract), fees / tips / programs of transactions (txmeta, from 09-08 on).
+  Blocks of 5 days, by launch time (P13 and #6: by graduation time).  DISCOVERY = B01-B05, B07 (08-09 -> 09-12).  CONFIRMATION = B08-B12 (09-13 -> 10-08): no outcome of these blocks was looked at for these questions before the rules below were hashed.
+    Exceptions, stated openly: (i) the share of large pools in swarm groups (#6 H1) had been measured on all 60 days in section 20.6 ih, and the new detector's counts for B08, B09, B11, B12 appeared in a build log; (ii) the share of SOL-quoted pools with a boost vault was read for all days;
+    (iii) P1 / the frozen 500-wallet list and other older claims have used these blocks for OTHER questions.   B06 (collection holes) is not used anywhere.
+  POPULATION N = normal (non-mayhem) launches quoted in SOL, with trades, not graduated within 1 s of creation ('instant buyouts' are a separate group), no dropout in the first 11 minutes and at most 20% in the first hour (c1g mask), 24 h of follow-up inside the corpus.
+  MONEY: curve buy = sol + fee + creator fee, sell = sol - fee - creator fee; pool buy = quote leg x 1.0102, sell = quote leg (net).  Tokens still held after 24 h are valued at what their owner would get by selling them at that moment (exact curve / pool formula, fee off).
+
+2. THE F2 LABELS
+----------------
+  ACTOR CLASSES per (token, wallet): C creator | T bought in the creation transaction | M megabuyer (one pool buy >= 300 SOL within 5 slots after graduation) | X sells at least 0.1% of the supply without having bought it, while the creator's side still 'holds' at least half as much as all such
+    sellers sold (tokens handed over) | B buys in the creation slot of an instant buyout | these five = the LINKED side.   S = other buyers in the creation slot (snipers or helpers: cannot be told apart).   A = mayhem agent.   P = PumpSwap boost vault (section 4, finding 1).   O = everyone else = OUTSIDERS.
+    If an S or O wallet sells more than it bought (and the rule of X holds), the proceeds of the excess tokens are booked to the linked side.
+  EXTRACTION (primary label): after 24 h the linked side is more than 0.5 SOL up AND the outsiders are more than 0.5 SOL down.   Variants reported: creator wallet alone; create-slot buyers added to the linked side; 2 SOL; without valuing open tokens; only launches with >= 10 outside buyers.
+  PUMP: highest price within 6 h after the first outside buy >= 5 x the price right after that buy.  ORGANIC if outsiders supply at least half of the net SOL of the rise and the token is not an instant buyout; otherwise MANUFACTURED.
+  DUMP: the value in the venue falls >= 80% within 30 minutes (on the curve: the SOL in the curve, peak >= 1 SOL; in the pool: the price).  A price-only rule is kept for comparison: on the curve it is mechanical, because a price near the floor cannot fall 80%.
+    INSIDER DUMP if the linked side supplies at least half of the SOL sold between the peak and the low.
+  TESTS OF THE LABELS: ten synthetic launches with known truth run through the unchanged code: 28 of 28 expected labels, creator PnL equal to a hand calculation to 1e-6 SOL (t2_planted.txt; one of my first expectations was wrong, checked by hand).   Money balance per token (s_p7): see results.
+    On chain (v1_xlink.txt): 40 random class-X wallets; 36 have a readable origin of their first tokens; 26 of 36 came straight from the linked side (72%, 95% CI 56-84), 2 from an unlinked wallet, 8 from a buy the corpus does not show.
+  KNOWN LIMIT: in INSTANT BUYOUTS thousands of operator wallets trade the token (idea #6).  Outsiders and operator cannot be separated there, so their PnL labels are reported apart and never used for a claim about victims.
+
+3. PRE-REGISTERED RULES (hashed in out/ext/prereg_log.txt before any confirmation run; one primary claim per idea marked *)
+----------------------------------------------------------------------------------------------------------------------------
+  General: 'in >= 4 of 5' = in at least four of the blocks B08-B12.  Intervals: 95% cluster bootstrap (clusters named per test).  Nothing is re-tuned on the confirmation blocks; thresholds come from the discovery runs (s_*_disc.txt).
+  P11 * H1 PERSISTENCE: extraction rate on the next launch, past share > 50% minus past share <= 10% (>= 3 finished launches), >= +0.30 with CI low > +0.20 (clusters: creators) in >= 4 of 5.
+        H1b HISTORY ADDS INFORMATION: among launches with a dev buy >= 1 SOL by creators with >= 3 finished launches, AUC with history minus AUC with launch observables and activity >= +0.01, CI low > 0, in >= 4 of 5 (models trained on B02-B05, B07).
+        H2 (as written in the idea) THE MARKET AVOIDS bad creators: adjusted coefficient < 0 with CI high < 0 in >= 4 of 5.  The discovery runs say the opposite; 'THE MARKET DOES NOT AVOID THEM' is confirmed iff the coefficient is > 0 with CI low > 0 in >= 4 of 5.
+        H3a EVASION BY ABANDONING WALLETS: wallets with bad histories stop more often than clean ones (matched on launches): supported iff the difference is > 0 in >= 3 of the 4 blocks with enough follow-up; rejected iff < 0 in >= 3.
+        H3b EVASION BY FRESH WALLETS: the first launch of a new creator wallet that shares a dedicated create-slot companion with a bad creator, minus the same for a clean creator, matched on dev-buy size: >= +0.15 with CI low > 0, pooled over the confirmation blocks.
+        H4 LOSS: creators flaggable in advance (>= 3 finished launches, >= 50% extraction) carry >= 15% of the outsiders' losses in >= 4 of 5.
+  #1  * H1 at least 30% of buys are round totals and the placebo is <= 1% in >= 4 of 5.   H2 the preset share is a wallet trait: correlation with the previous block >= 0.80 in >= 4 of 5.   H3 menus re-identify wallets: rank-1 rate >= 10% (chance 0.1%) in >= 4 of 5.
+  #10 * H1 the daily rhythm repeats out of time: rank correlation of the rhythm score >= 0.60, >= 80% of wallets that still sleep keep their window within 2 h (chance 21%), <= 10% of earlier sleepers turn into 'never sleeps'.
+        H2 no known machine (mayhem agent, wallets that trigger >= 30 foreign graduations) is classed as a sleeper.   H3 round sizes do NOT separate sleepers from never-sleepers: difference of the mean preset share < 0.05.
+  P14 * H1 creators and create-slot snipers win (pooled 24-h return > 0) and buyers who only enter after graduation lose (< 0) in >= 4 of 5.   H2 following a validated leader does not pay: same wallet, following minus not following, CI high < +0.02 in >= 4 of 5.
+        H3 >= 70% of wallets keep their majority role in the next block.   STOP RULE: follower group only if >= 1,000 wallets pass the test in a block's definition period and the shuffled placebo gives < 5% of that.
+  P15 * a service PAYS iff the same-wallet difference in net return is > 0 with q < 0.05 (Benjamini-Hochberg over the whole table); services with < 300 wallets (>= 20 entries with and >= 20 without) are not judged.  Candidates fixed: Jito, Helius, Astralane, Nozomi, 0slot.
+  P7  * H1 fees are a larger sink of the outsiders' loss than the linked side in >= 4 of 5; 'most of the loss goes to fees' needs > 50% in >= 4 of 5.   H2 money balances within 2% for >= 95% of the tokens of population N in >= 4 of 5 (validity gate).   H3 creator fees turn < 20% of losing creators into winners in >= 4 of 5.
+  P1  * H1 the holding time chosen without looking at the token ('own clock') explains a larger part of the return variance than token-specific timing in >= 4 of 5.   H2 timing skill exists: share of wallets with t > 2 against their own clock >= 10% (chance 2.3%) and rank correlation with the previous block >= 0.30,
+        in >= 4 of 5.   H3 exit skill comes from selling into rises: former top exiters sell after a 10-s price rise (> 0) in >= 4 of 5.
+  P2  * H3 persistence: rank correlation training -> test >= 0.40 in >= 4 of 5.   H1 more skilled wallets than luck allows: share with t > 2 exceeds the luck null by >= 5 points.   H4 copying the 300 best one slot later loses money: mean return < 0 with CI high < 0 in >= 4 of 5.
+  P8  * three price-path types exist out of time: types fitted from scratch on B08-B12 match the frozen ones with adjusted Rand >= 0.70 and Jaccard >= 0.50 for every type.   Six types: same thresholds, reported as a finer description.
+  P13 * H1 instant buyouts are drained (price < 10% of the start) within 24 h in >= 85% of cases in >= 4 of 5.   H2 slow graduations (> 10 min) are drained less often: difference >= 0.10 with CI low > 0 in >= 4 of 5.
+        H3 knowing who triggered the graduation adds >= 0.02 to the concordance of the survival model in >= 4 of 5.
+  #6  * H1 >= 25% of large pools belong to swarm groups in >= 4 of 5.   H2 services: >= 30% of groups reuse the wallets of a group of the previous block in >= 4 of 5, and the median group serves >= 8 creators.
+        H3 swarms bring outside buyers: DiD > 0 with CI low > 0 AND the placebo interval contains 0 in >= 4 of 5; otherwise 'not shown'.   H4 the operators lose money on chain: median net result per pool < 0 in >= 4 of 5.
